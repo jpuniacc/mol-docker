@@ -55,6 +55,8 @@ const afirmacionesOpciones = DISCAPACIDAD_AFIRMACIONES
 const puedeGuardar = () => quiereContestar.value === true && !!tipoDiscapacidad.value && !guardando.value
 
 onMounted(() => {
+  // Sesiones ya en discapacidad con bloqueo viejo (p. ej. propio sostenedor).
+  alumnoCtx.limpiarApoderadoBloqueoPorNoAplica()
   void periodoActivo.ensureLoaded()
 })
 
@@ -150,8 +152,9 @@ async function omitir() {
       return
     }
     alumnoCtx.setDiscapacidad({ contesta: false, tipo: null, afirmaciones: [] })
+    alumnoCtx.limpiarApoderadoBloqueoPorNoAplica()
     alumnoCtx.marcarPasoAlcanzado(2)
-    void router.push({ name: 'matricula-alumno-forma-pago' })
+    await router.push({ name: 'matricula-alumno-forma-pago' })
   } finally {
     guardando.value = false
   }
@@ -184,6 +187,7 @@ async function guardar() {
       return
     }
     alumnoCtx.setDiscapacidad(respuesta)
+    alumnoCtx.limpiarApoderadoBloqueoPorNoAplica()
     alumnoCtx.marcarPasoAlcanzado(2)
     toast.success('Encuesta guardada correctamente.')
     const rut = pickCampoAlumno(fuente.rutMostrado.value)
@@ -196,7 +200,7 @@ async function guardar() {
         if (!r.ok) console.warn('[discapacidadErp]', r.error ?? r.message)
       })
     }
-    void router.push({ name: 'matricula-alumno-forma-pago' })
+    await router.push({ name: 'matricula-alumno-forma-pago' })
   } finally {
     guardando.value = false
   }

@@ -54,6 +54,7 @@ const afirmacionesOpciones = DISCAPACIDAD_AFIRMACIONES
 const puedeGuardar = () => quiereContestar.value === true && !!tipoDiscapacidad.value && !guardando.value
 
 onMounted(() => {
+  mockCtx.limpiarApoderadoBloqueoPorNoAplica()
   void periodoActivo.ensureLoaded()
 })
 
@@ -149,7 +150,8 @@ async function omitir() {
       return
     }
     mockCtx.setDiscapacidad({ contesta: false, tipo: null, afirmaciones: [] })
-    void router.push({ name: 'matricula-mock-forma-pago' })
+    mockCtx.limpiarApoderadoBloqueoPorNoAplica()
+    await router.push({ name: 'matricula-mock-forma-pago' })
   } finally {
     guardando.value = false
   }
@@ -182,6 +184,7 @@ async function guardar() {
       return
     }
     mockCtx.setDiscapacidad(respuesta)
+    mockCtx.limpiarApoderadoBloqueoPorNoAplica()
     toast.message('Encuesta guardada (mock). En producción se alertaría al CRM institucional.')
     const rut = pickCampoAlumno(fuente.rutMostrado.value)
     const codcliErp = rut ? codcliMtClientDesdeRut(rut) : ''
@@ -193,7 +196,7 @@ async function guardar() {
         if (!r.ok) console.warn('[discapacidadErp]', r.error ?? r.message)
       })
     }
-    void router.push({ name: 'matricula-mock-forma-pago' })
+    await router.push({ name: 'matricula-mock-forma-pago' })
   } finally {
     guardando.value = false
   }

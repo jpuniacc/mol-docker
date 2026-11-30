@@ -698,6 +698,17 @@ export const useMatriculaAlumnoContextStore = defineStore('matriculaAlumnoContex
       this.persistToSessionStorage()
     },
 
+    /**
+     * Propio sostenedor no pasa por apoderado; un bloqueo viejo del borrador
+     * no debe impedir avanzar a forma de pago.
+     */
+    limpiarApoderadoBloqueoPorNoAplica() {
+      if (!this.apoderadoBloqueo && this.apoderadoConfirmado !== false) return
+      this.apoderadoBloqueo = false
+      if (this.apoderadoConfirmado === false) this.apoderadoConfirmado = null
+      this.persistToSessionStorage()
+    },
+
     marcarApoderadoDesactualizado() {
       this.apoderadoConfirmado = false
       this.apoderadoBloqueo = true

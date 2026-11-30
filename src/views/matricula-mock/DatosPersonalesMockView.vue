@@ -968,6 +968,7 @@ function irPostContacto(): void {
   telefonoConfirmado.value = telefonoDraft.value.trim()
   const plan = mockCtx.selectedPlanPagos
   if (plan && esPropioSostenedor(plan.es_responsable_financiero)) {
+    mockCtx.limpiarApoderadoBloqueoPorNoAplica()
     paso.value = 'discapacidad'
     return
   }

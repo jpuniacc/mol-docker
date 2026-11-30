@@ -335,6 +335,14 @@ export const useMockMatriculaContextStore = defineStore('mockMatriculaContext', 
       this.persistToSessionStorage()
     },
 
+    /** Propio sostenedor: un bloqueo viejo del borrador no debe frenar el avance. */
+    limpiarApoderadoBloqueoPorNoAplica() {
+      if (!this.apoderadoBloqueo && this.apoderadoConfirmado !== false) return
+      this.apoderadoBloqueo = false
+      if (this.apoderadoConfirmado === false) this.apoderadoConfirmado = null
+      this.persistToSessionStorage()
+    },
+
     marcarApoderadoDesactualizado() {
       this.apoderadoConfirmado = false
       this.apoderadoBloqueo = true

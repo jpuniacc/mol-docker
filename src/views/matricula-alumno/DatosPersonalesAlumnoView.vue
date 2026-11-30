@@ -1161,6 +1161,7 @@ async function irPostContacto(): Promise<void> {
   telefonoConfirmado.value = telefonoDraft.value.trim()
   const plan = planPagosRematricula.value ?? (await cargarPlanPagosRematricula())
   if (plan && esPropioSostenedor(plan.es_responsable_financiero)) {
+    alumnoCtx.limpiarApoderadoBloqueoPorNoAplica()
     paso.value = 'discapacidad'
     return
   }
