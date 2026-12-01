@@ -105,6 +105,10 @@ function fmtSyncedAtCanal(iso: string | null): string {
 /** Totales desde el embudo (mismo criterio que las barras). El canal solo informa la hora del lote. */
 const matriculadosPorMol = computed(() => Number(kpi.value?.matriculado ?? 0) || 0)
 const matriculadosPorBo = computed(() => Number(kpi.value?.matriculado_bo ?? 0) || 0)
+const matriculadosMolSies = computed(() => Number(kpiCanal.value?.por_mol_sies ?? 0) || 0)
+const matriculadosMolReingreso = computed(
+  () => Number(kpiCanal.value?.por_mol_reingreso ?? 0) || 0,
+)
 const matriculadosCarteraTotal = computed(
   () => Number(kpi.value?.total_matriculados ?? matriculadosPorMol.value + matriculadosPorBo.value) || 0,
 )
@@ -332,7 +336,14 @@ async function cargarKpi() {
     kpi.value = progreso.data
     if (canal.error) {
       console.warn('[kpi] canal matrícula cartera:', canal.error)
-      kpiCanal.value = { total: 0, por_mol: 0, por_bo: 0, synced_at: null }
+      kpiCanal.value = {
+        total: 0,
+        por_mol: 0,
+        por_bo: 0,
+        por_mol_sies: 0,
+        por_mol_reingreso: 0,
+        synced_at: null,
+      }
     } else {
       kpiCanal.value = canal.data
     }
@@ -444,6 +455,20 @@ onMounted(async () => {
               <p class="text-xl font-semibold tabular-nums text-emerald-800">
                 {{ matriculadosPorMol }}
               </p>
+              <div class="mt-1.5 space-y-0.5 text-xs text-muted-foreground">
+                <p>
+                  SIES:
+                  <span class="font-medium tabular-nums text-emerald-900">{{
+                    matriculadosMolSies
+                  }}</span>
+                </p>
+                <p>
+                  Reingreso:
+                  <span class="font-medium tabular-nums text-emerald-900">{{
+                    matriculadosMolReingreso
+                  }}</span>
+                </p>
+              </div>
             </div>
             <div class="rounded-lg border border-amber-200 bg-amber-50/60 px-3 py-2">
               <p class="text-xs text-muted-foreground">Por BO</p>
