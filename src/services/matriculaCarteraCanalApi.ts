@@ -5,7 +5,32 @@ export type KpiMatriculaCarteraCanal = {
   total: number
   por_mol: number
   por_bo: number
+  por_mol_sies: number
+  por_mol_reingreso: number
   synced_at: string | null
+}
+
+export function mapKpiMatriculaCarteraCanalRow(
+  row: Record<string, unknown> | null | undefined,
+): KpiMatriculaCarteraCanal {
+  if (!row || typeof row !== 'object') {
+    return {
+      total: 0,
+      por_mol: 0,
+      por_bo: 0,
+      por_mol_sies: 0,
+      por_mol_reingreso: 0,
+      synced_at: null,
+    }
+  }
+  return {
+    total: Number(row.total ?? 0) || 0,
+    por_mol: Number(row.por_mol ?? 0) || 0,
+    por_bo: Number(row.por_bo ?? 0) || 0,
+    por_mol_sies: Number(row.por_mol_sies ?? 0) || 0,
+    por_mol_reingreso: Number(row.por_mol_reingreso ?? 0) || 0,
+    synced_at: row.synced_at == null ? null : String(row.synced_at),
+  }
 }
 
 export async function fetchKpiMatriculaCarteraCanal(
@@ -18,20 +43,10 @@ export async function fetchKpiMatriculaCarteraCanal(
   })
   if (error) return { data: null, error: error.message }
   const row = Array.isArray(data) ? data[0] : data
-  if (!row || typeof row !== 'object') {
-    return {
-      data: { total: 0, por_mol: 0, por_bo: 0, synced_at: null },
-      error: null,
-    }
-  }
-  const r = row as Record<string, unknown>
   return {
-    data: {
-      total: Number(r.total ?? 0) || 0,
-      por_mol: Number(r.por_mol ?? 0) || 0,
-      por_bo: Number(r.por_bo ?? 0) || 0,
-      synced_at: r.synced_at == null ? null : String(r.synced_at),
-    },
+    data: mapKpiMatriculaCarteraCanalRow(
+      row && typeof row === 'object' ? (row as Record<string, unknown>) : null,
+    ),
     error: null,
   }
 }
