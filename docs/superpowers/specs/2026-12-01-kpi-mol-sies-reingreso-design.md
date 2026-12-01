@@ -8,7 +8,7 @@ Pantalla: Rematrícula KPI (`RematriculaKpiView`) — tarjeta Total matriculados
 
 Bajo el número **Por MOL**, mostrar dos subconteos compactos:
 
-- **SIES:** matriculados por canal MOL cuya fila en cartera oficial **no** es reintegro
+- **SIES:** matriculados por canal MOL que están en la lista oficial SIES (`mnp_sies_oficial`, p. ej. `alumnos_SIES_2026.csv`)
 - **Reingreso:** matriculados por canal MOL cuya `fuente` de cartera empieza con `reintegro`
 
 Ambos son subconjuntos de Por MOL. No cambian Por BO ni el total de la tarjeta.
@@ -16,7 +16,7 @@ Ambos son subconjuntos de Por MOL. No cambian Por BO ni el total de la tarjeta.
 ## Non-goals
 
 - Drill-down / listado al hacer clic
-- Cargar la columna Excel `SIES=OK` (no se usa; “SIES” aquí = cartera base)
+- Usar la columna `SIES=OK` del Excel de cartera como fuente (la lista SIES va en `mnp_sies_oficial`)
 - Cambiar la lógica de sync de `mnp_matricula_cartera_canal`
 - Desglose equivalente bajo Por BO
 
@@ -25,11 +25,11 @@ Ambos son subconjuntos de Por MOL. No cambian Por BO ni el total de la tarjeta.
 | Etiqueta UI | Criterio |
 | --- | --- |
 | Por MOL | `mnp_matricula_cartera_canal.canal = 'MOL'` (sin cambio) |
-| SIES | MOL ∩ `mnp_cartera_oficial` con `fuente` que **no** empieza con `reintegro` (case-insensitive), p. ej. `BASE PARA PRUEBA.xlsx` |
+| SIES | MOL ∩ `mnp_sies_oficial` del mismo periodo (carga desde `docs/base alumnos/alumnos_SIES_2026.csv`) |
 | Reingreso | MOL ∩ cartera con `lower(fuente) LIKE 'reintegro%'` (`reintegro_2025_ult_mat`, `reintegro_2026`, …) |
-| Sin match de cartera / fuentes raras (`Meta Ingresos…`, pruebas manuales) | Solo cuentan en el total Por MOL; **no** en SIES ni Reingreso |
+| Sin match SIES/reingreso | Solo cuentan en el total Por MOL; **no** en SIES ni Reingreso |
 
-Join: `mnp_matricula_cartera_canal.rut_norm = mnp_cartera_oficial.rut_norm`.
+Joins: SIES → `mnp_sies_oficial`; Reingreso → `mnp_cartera_oficial`.
 
 No se exige `SIES + Reingreso = Por MOL` (pueden quedar residuales).
 
