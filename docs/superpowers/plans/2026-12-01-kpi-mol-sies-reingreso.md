@@ -44,6 +44,9 @@
 
 ```sql
 -- Desglose Por MOL: SIES (cartera no-reintegro) vs Reingreso (fuente reintegro*).
+-- DROP requerido: cambia el RETURNS TABLE (columnas nuevas).
+
+DROP FUNCTION IF EXISTS public.kpi_matricula_cartera_canal(integer, integer);
 
 CREATE OR REPLACE FUNCTION public.kpi_matricula_cartera_canal(
   p_anio integer,
