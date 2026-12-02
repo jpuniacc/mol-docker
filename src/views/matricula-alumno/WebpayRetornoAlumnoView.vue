@@ -43,6 +43,7 @@ import RetencionMicroStepper from '@/components/matricula/RetencionMicroStepper.
 import { armarVoucherWebpay, type VoucherWebpay } from '@/utils/voucherWebpay'
 import { descargarVoucherWebpay } from '@/utils/voucherWebpayPdf'
 import { COMERCIO_VOUCHER, PIE_VOUCHER } from '@/utils/voucherWebpay'
+import { reservarDescuentoMatricula } from '@/services/reservaDescuentoMatricula'
 
 const route = useRoute()
 const router = useRouter()
@@ -451,6 +452,23 @@ onMounted(async () => {
     mostrarErrorRematricula(
       'Tu pago está recibido; reintenta guardar el avance. No vuelvas a pagar la matrícula.',
     )
+  }
+
+  if (fila.concepto === 'matricula' && fila.estado === 'autorizada') {
+    const codcliAcademico = fuente.codcliMostrado.value.trim()
+    const rut = fuente.rutMostrado.value.trim()
+    if (codcliAcademico && codcliAcademico !== '—' && fila.anioPeriodo && fila.semestrePeriodo) {
+      const { error } = await reservarDescuentoMatricula({
+        codcli: codcliAcademico,
+        anioPeriodo: fila.anioPeriodo,
+        semestrePeriodo: fila.semestrePeriodo,
+        rutAlumno: rut && rut !== '—' ? rut : null,
+        motivo: 'WEBPAY',
+      })
+      if (error) {
+        console.warn('[webpay-retorno] reserva descuento WEBPAY', error)
+      }
+    }
   }
 
   const armado = armarVoucherWebpay(fila)

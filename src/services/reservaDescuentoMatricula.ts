@@ -36,7 +36,7 @@ export async function reservarDescuentoMatricula(input: {
   anioPeriodo: number
   semestrePeriodo: number
   rutAlumno: string | null
-  motivo: 'CAE' | 'ESTATAL'
+  motivo: 'CAE' | 'ESTATAL' | 'WEBPAY'
 }): Promise<{ data: ReservaDescuentoMatriculaAplicar | null; error: string | null }> {
   const { data, error } = await supabase.rpc('reservar_descuento_matricula', {
     p_codcli: input.codcli,

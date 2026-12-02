@@ -1,7 +1,30 @@
+import { rutSinDv } from '@/services/alumnoDeudaNetApi'
 import { supabase } from '@/services/supabaseClient'
 import type { MnpEstadoCaeAlumnoRow } from '@/types/supabase'
 
 const DEFAULT_LIMIT = 50000
+
+/** Claves para cruzar MT_POSBEN: CODCLI ERP = RUT sin DV; MOL usa codcli académico. */
+export function clavesCodcliPosben(
+  codcli: string,
+  rutCompleto?: string | null,
+): string[] {
+  const out: string[] = []
+  const c = codcli.trim()
+  if (c) out.push(c)
+  const rut = rutCompleto ? rutSinDv(rutCompleto) : ''
+  if (rut && !out.includes(rut)) out.push(rut)
+  return out
+}
+
+export function montoCaeDesdeFila(row: {
+  monto_cae_aprobado?: number | string | null
+  monto_apr?: number | string | null
+  monto?: number | string | null
+}): number {
+  const monto = Number(row.monto_cae_aprobado ?? row.monto_apr ?? row.monto ?? 0)
+  return Number.isFinite(monto) && monto > 0 ? Math.round(monto) : 0
+}
 
 export function fmtMontoClp(n: number | null | undefined): string {
   if (n == null || Number.isNaN(Number(n))) return '—'
@@ -38,25 +61,35 @@ export function fmtCell(v: string | number | null | undefined): string {
   return String(v)
 }
 
-/** Monto CAE aprobado del alumno, para numerar el pagaré CAE del plan. */
+/** Monto CAE aprobado del alumno (POSBEN CODBEN 4, estado 2/4), para UI y pagaré. */
 export async function fetchMontoCaeAprobadoAlumno(options: {
   codcli: string
   anio: number
   semestre: number
+  /** RUT con DV; permite match cuando POSBEN guarda RUT sin DV. */
+  rut?: string | null
 }): Promise<number> {
+  const claves = clavesCodcliPosben(options.codcli, options.rut)
+  if (claves.length === 0) return 0
+
   const { data, error } = await supabase
     .from('mnp_estado_cae_alumnos')
-    .select('monto_cae_aprobado, monto_apr, monto')
-    .eq('codcli', options.codcli)
+    .select('monto_cae_aprobado, monto_apr, monto, estado, codcli')
+    .in('codcli', claves)
     .eq('anio_matricula', options.anio)
     .eq('periodo_matricula', options.semestre)
     .eq('cod_beneficio_cargado', 4)
-    .limit(1)
+    .in('estado', [2, 4])
+    .limit(5)
 
-  if (error || !data?.[0]) return 0
-  const row = data[0]
-  const monto = Number(row.monto_cae_aprobado ?? row.monto_apr ?? row.monto ?? 0)
-  return Number.isFinite(monto) && monto > 0 ? Math.round(monto) : 0
+  if (error || !data?.length) return 0
+  // Preferir fila con mayor monto usable.
+  let best = 0
+  for (const row of data) {
+    const m = montoCaeDesdeFila(row)
+    if (m > best) best = m
+  }
+  return best
 }
 
 export async function fetchMnpEstadoCaeAlumnos(options: {

@@ -1580,7 +1580,7 @@ export type Database = {
           nombre?: string;
           monto?: number;
           reserva_hasta?: string | null;
-          motivo?: 'CAE' | 'ESTATAL';
+          motivo?: 'CAE' | 'ESTATAL' | 'WEBPAY';
         };
       };
       reservar_descuento_matricula: {
@@ -1598,7 +1598,7 @@ export type Database = {
           nombre?: string;
           monto?: number;
           reserva_hasta?: string | null;
-          motivo?: 'CAE' | 'ESTATAL';
+          motivo?: 'CAE' | 'ESTATAL' | 'WEBPAY';
         };
       };
       ejecutar_verificacion_cae_mol: {

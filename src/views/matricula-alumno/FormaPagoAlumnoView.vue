@@ -121,13 +121,16 @@ import {
   asignarDocumentosDescuento,
   type LineaParaDocumentoDescuento,
 } from '@/utils/documentosDescuentoContrato'
+import { lineasBeneficioContratoWebpay } from '@/utils/lineasBeneficioContratoWebpay'
 import { lineasBeneficioGrabar, lineasBeneficioPagare } from '@/utils/lineasBeneficioGrabar'
+import { preservarMontosMatriculaWebpayAutorizada } from '@/utils/preservarMontosMatriculaWebpayAutorizada'
 import {
   buildPagareCuotasDraft,
   incrementPeek,
   type CuotaPagareDraftRow,
 } from '@/utils/pagareCuotasDraft'
 import { fechaInicioPagarePeriodo } from '@/utils/pagareFechaInicio'
+import { prelacionArancelCae } from '@/utils/prelacionArancelCae'
 import { armarReservaDescuentoUi } from '@/utils/reservaDescuentoUi'
 import MatriculaAlumnoVerificacionCaeStep from '@/views/matricula-alumno/MatriculaAlumnoVerificacionCaeStep.vue'
 import MatriculaAlumnoVerificacionEstatalStep from '@/views/matricula-alumno/MatriculaAlumnoVerificacionEstatalStep.vue'
@@ -588,6 +591,7 @@ const montoCaeAprobado = ref(0)
 
 async function cargarMontoCaeDocumento(): Promise<void> {
   const codcli = pickCampoAlumno(fuente.codcliMostrado.value)
+  const rut = pickCampoAlumno(fuente.rutMostrado.value)
   const anio = periodoActivo.anio
   const sem = periodoActivo.semestre
   if (
@@ -603,6 +607,7 @@ async function cargarMontoCaeDocumento(): Promise<void> {
     codcli,
     anio,
     semestre: sem,
+    rut,
   })
 }
 
@@ -631,6 +636,11 @@ const beneficios = computed((): BeneficioExcelUiItem[] =>
     itemsBeneficioDesdeCartera(carteraBeneficiosRow.value, catalogoAplica.value),
     codigosBeneficioAsignados.value,
   ),
+)
+
+/** Beca 1 → Beca 2 (slot); el CAE va aparte al final de la lista. */
+const beneficiosOrdenPrelacion = computed((): BeneficioExcelUiItem[] =>
+  [...beneficios.value].sort((a, b) => a.slot - b.slot),
 )
 
 const periodoBeneficioLabel = computed(
@@ -1015,7 +1025,7 @@ async function cargarReservaMatricula() {
   reservaMatricula.value = data
 }
 
-async function guardarReservaMatricula(motivo: 'CAE' | 'ESTATAL') {
+async function guardarReservaMatricula(motivo: 'CAE' | 'ESTATAL' | 'WEBPAY') {
   const periodo = periodoFormaPago()
   if (!periodo) return
   const { data, error } = await reservarDescuentoMatricula({
@@ -1363,9 +1373,22 @@ function beneficioMarcado(slot: number): boolean {
   return beneficiosSeleccionados.value[slot] === true
 }
 
-// Los beneficios se descuentan del arancel según lo que el alumno deja marcado.
+// Becas internas marcadas (antes del CAE).
 function montoBeneficiosArancel(): number {
   return lineasDescuento.value.reduce((sum, linea) => sum + linea.monto, 0)
+}
+
+/** arancel − beca = saldo − CAE (forma de pago); total ≥ 0. */
+function resumenPrelacionArancel() {
+  return prelacionArancelCae({
+    arancelBruto: montoBrutoArancel(),
+    montoBecasInternas: montoBeneficiosArancel(),
+    montoCaeAprobado: montoCaeAprobado.value,
+  })
+}
+
+function montoCaeAplicadoArancel(): number {
+  return resumenPrelacionArancel().caeAplicado
 }
 
 function montoDescuentoMatriculaAplicado(): number {
@@ -1379,7 +1402,7 @@ function montoNetoMatricula(): number {
 }
 
 function montoNetoArancel(): number {
-  return Math.max(0, montoBrutoArancel() - montoBeneficiosArancel())
+  return resumenPrelacionArancel().arancelPorPagar
 }
 
 const puedeAbrirPagoMatricula = computed(() => {
@@ -1548,24 +1571,42 @@ function onPagoMatriculaDialogOpenChange(open: boolean) {
 function persistirMediosYMontosWebpay(): void {
   const matriculaNeto = montoNetoMatricula()
   const arancelNeto = montoNetoArancel()
-  if (matriculaNeto <= 0) {
+  if (matriculaNeto <= 0 && !matriculaPagadaWebpay.value) {
     medioPagoMatricula.value = null
   }
   if (arancelNeto <= 0) {
     medioPagoArancel.value = null
   }
-  alumnoCtx.setMedioMatricula(matriculaNeto <= 0 ? null : medioPagoMatricula.value)
+  const preservado = preservarMontosMatriculaWebpayAutorizada({
+    matriculaAutorizada: matriculaPagadaWebpay.value,
+    webpayMontoMatriculaPersistido: alumnoCtx.webpayMontoMatricula,
+    descuentosContratoPersistidos: alumnoCtx.descuentosContrato ?? [],
+    lineasBeneficioGrabarPersistidas: alumnoCtx.lineasBeneficioGrabar ?? [],
+    webpayMontoMatriculaPropuesto: matriculaNeto,
+    descuentosContratoPropuestos: lineasBeneficioParaContratoWebpay(),
+    lineasBeneficioGrabarPropuestas: lineasBeneficioGrabar(entradaBeneficiosGrabar()),
+    webpayMontoArancelPropuesto: arancelNeto,
+    valorMatriculaBrutoPropuesto: montoBrutoMatricula(),
+    valorArancelBrutoPropuesto: montoBrutoArancel(),
+  })
+  const medioMat =
+    preservado.webpayMontoMatricula <= 0
+      ? null
+      : matriculaPagadaWebpay.value
+        ? 'webpay'
+        : medioPagoMatricula.value
+  alumnoCtx.setMedioMatricula(medioMat)
   alumnoCtx.setMedioArancel(arancelNeto <= 0 ? null : medioPagoArancel.value)
-  alumnoCtx.setWebpayMontoMatricula(matriculaNeto)
+  alumnoCtx.setWebpayMontoMatricula(preservado.webpayMontoMatricula)
   // Saldo antes del 5 %. El contrato y la cuenta calculan el descuento sobre este monto.
-  alumnoCtx.setWebpayMontoArancel(arancelNeto)
+  alumnoCtx.setWebpayMontoArancel(preservado.webpayMontoArancel)
   alumnoCtx.setDatosContratoWebpay({
-    valorMatriculaBruto: montoBrutoMatricula(),
-    valorArancelBruto: montoBrutoArancel(),
-    descuentosContrato: lineasBeneficioParaContratoWebpay(),
+    valorMatriculaBruto: preservado.valorMatriculaBruto,
+    valorArancelBruto: preservado.valorArancelBruto,
+    descuentosContrato: preservado.descuentosContrato,
   })
   // Con CODBEN y sin folio. El folio se asigna al grabar la cuenta.
-  alumnoCtx.setLineasBeneficioGrabar(lineasBeneficioGrabar(entradaBeneficiosGrabar()))
+  alumnoCtx.setLineasBeneficioGrabar(preservado.lineasBeneficioGrabar)
 }
 
 // Única fuente de los beneficios con CODBEN: la usan el pagaré y el grabado tras Webpay.
@@ -1587,15 +1628,17 @@ function entradaBeneficiosGrabar(): {
         ? Math.round((arancelBruto * fila.porcCatalogo) / 100)
         : fila.monto,
   }))
-  const cae: LineaParaDocumentoDescuento | null = requiereCae.value
-    ? {
-        concepto: 'arancel',
-        flujo: 'CAE',
-        codben: '4',
-        descripcion: 'Crédito Aval del Estado',
-        monto: montoCaeAprobado.value,
-      }
-    : null
+  const caeMonto = montoCaeAplicadoArancel()
+  const cae: LineaParaDocumentoDescuento | null =
+    requiereCae.value && caeMonto > 0
+      ? {
+          concepto: 'arancel',
+          flujo: 'CAE',
+          codben: '4',
+          descripcion: 'Crédito CAE',
+          monto: caeMonto,
+        }
+      : null
   const descuentoMes = descuentoMatriculaMes.value
   const montoDescuentoMes = montoDescuentoMatriculaAplicado()
   const descuentoMatricula: LineaParaDocumentoDescuento | null =
@@ -1611,32 +1654,20 @@ function entradaBeneficiosGrabar(): {
   return { lineasArancel, descuentoMatricula, cae }
 }
 
-// Líneas que montoNetoMatricula/montoNetoArancel restan. No depende del correlativo del pagaré.
+// Líneas de descuento del contrato Webpay (incluye CAE; ver lineasBeneficioContratoWebpay).
 function lineasBeneficioParaContratoWebpay(): ContratoDescuentoLinea[] {
-  const base = (
-    concepto: 'matricula' | 'arancel',
-    descripcion: string,
-    monto: number,
-  ): ContratoDescuentoLinea => ({
-    concepto,
-    documento: '—',
-    tipoDocumento: descripcion,
-    descripcion,
-    detalle: descripcion,
-    monto,
-    vencimiento: '—',
-  })
-  const lineas: ContratoDescuentoLinea[] = []
-  const montoMes = montoDescuentoMatriculaAplicado()
   const descuentoMes = descuentoMatriculaMes.value
-  if (descuentoMes && montoMes > 0) {
-    lineas.push(base('matricula', descuentoMes.nombre, montoMes))
-  }
-  for (const fila of lineasDescuento.value) {
-    if (fila.flujo === 'CAE') continue
-    lineas.push(base('arancel', fila.descripcion, fila.monto))
-  }
-  return lineas
+  const montoMes = montoDescuentoMatriculaAplicado()
+  return lineasBeneficioContratoWebpay({
+    descuentoMatricula:
+      descuentoMes && montoMes > 0 ? { nombre: descuentoMes.nombre, monto: montoMes } : null,
+    lineasArancel: lineasDescuento.value.map((fila) => ({
+      descripcion: fila.descripcion,
+      monto: fila.monto,
+      flujo: fila.flujo,
+    })),
+    montoCae: montoCaeAplicadoArancel(),
+  })
 }
 
 function contextoCrearWebpay(): {
@@ -1677,6 +1708,10 @@ async function iniciarWebpay(concepto: 'matricula' | 'arancel'): Promise<boolean
     return false
   }
   persistirMediosYMontosWebpay()
+  if (concepto === 'matricula') {
+    // No bloquea el cobro si falla; al autorizar se reintenta.
+    await guardarReservaMatricula('WEBPAY')
+  }
   creandoWebpay.value = true
   try {
     const creado = await crearWebpay({
@@ -2199,8 +2234,12 @@ const estadoVerificacionCae = computed((): 'verificando' | 'pendiente' => {
             <p v-else-if="errorCarteraBeneficios" class="text-sm text-red-700">
               {{ errorCarteraBeneficios }}
             </p>
-            <ul v-else-if="beneficios.length > 0" class="space-y-2">
-              <li v-for="b in beneficios" :key="b.slot">
+            <ul
+              v-else-if="beneficios.length > 0 || montoCaeAprobado > 0"
+              class="space-y-2"
+            >
+              <!-- Prelación visual: Beca 1 → Beca 2 → Crédito CAE -->
+              <li v-for="b in beneficiosOrdenPrelacion" :key="b.slot">
                 <label
                   v-if="beneficioSeleccionable(b) && filaDe(b.slot)?.resultado !== 'PIERDE'"
                   class="flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 transition-colors duration-200"
@@ -2254,6 +2293,26 @@ const estadoVerificacionCae = computed((): 'verificando' | 'pendiente' => {
                     {{ etiquetaNoAplica(b.flujo) }}
                   </Badge>
                   <span v-else class="text-xs text-zinc-500">No disponible</span>
+                </div>
+              </li>
+              <li v-if="montoCaeAprobado > 0">
+                <div
+                  class="flex items-center gap-3 rounded-xl border border-sky-200 bg-sky-50/80 px-3 py-3"
+                >
+                  <span class="min-w-0 flex-1">
+                    <span class="block text-sm font-medium text-zinc-900">Crédito CAE</span>
+                    <span class="mt-0.5 block text-xs leading-5 text-zinc-600">
+                      Aprobado {{ fmt(montoCaeAprobado)
+                      }}{{
+                        montoCaeAplicadoArancel() < montoCaeAprobado
+                          ? ` · aplica ${fmt(montoCaeAplicadoArancel())} al saldo`
+                          : ''
+                      }}
+                    </span>
+                  </span>
+                  <span class="shrink-0 text-sm font-semibold tabular-nums text-sky-800">
+                    − {{ fmt(montoCaeAplicadoArancel()) }}
+                  </span>
                 </div>
               </li>
             </ul>
@@ -2391,7 +2450,17 @@ const estadoVerificacionCae = computed((): 'verificando' | 'pendiente' => {
                 <span class="min-w-0 truncate">{{ linea.descripcion }}</span>
                 <span class="shrink-0 tabular-nums">− {{ fmt(linea.monto) }}</span>
               </div>
-              <p v-if="lineasDescuento.length === 0" class="text-xs text-zinc-500">
+              <div
+                v-if="montoCaeAplicadoArancel() > 0"
+                class="flex justify-between gap-3 text-sky-800"
+              >
+                <span class="min-w-0 truncate">Crédito CAE</span>
+                <span class="shrink-0 tabular-nums">− {{ fmt(montoCaeAplicadoArancel()) }}</span>
+              </div>
+              <p
+                v-if="lineasDescuento.length === 0 && montoCaeAplicadoArancel() <= 0"
+                class="text-xs text-zinc-500"
+              >
                 Sin descuentos aplicados.
               </p>
               <div

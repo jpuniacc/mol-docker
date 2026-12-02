@@ -1070,7 +1070,10 @@ function persistirMediosYMontosWebpay(): void {
   if (medioPagoArancel.value != null) {
     alumnoCtx.setMedioArancel(medioPagoArancel.value)
   }
-  alumnoCtx.setWebpayMontoMatricula(montoNetoMatricula())
+  // No pisar el monto cobrado si la matrícula Webpay ya está autorizada.
+  if (alumnoCtx.webpayMatriculaEstado !== 'autorizada') {
+    alumnoCtx.setWebpayMontoMatricula(montoNetoMatricula())
+  }
   alumnoCtx.setWebpayMontoArancel(montoNetoArancel())
 }
 
