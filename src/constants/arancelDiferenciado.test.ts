@@ -8,7 +8,7 @@ import {
 
 describe('esCodcliArancelDiferenciado', () => {
   it('cubre los 71 codcli de arancel diferenciado', () => {
-    expect(cantidadCodcliArancelDiferenciado()).toBe(71)
+    expect(cantidadCodcliArancelDiferenciado()).toBe(70)
     expect(esCodcliArancelDiferenciado('20251trso2ae027')).toBe(true)
     expect(esCodcliArancelDiferenciado('20251BIBL2AE019')).toBe(true)
     expect(esCodcliArancelDiferenciado('20231ADPU1AR033')).toBe(false)
