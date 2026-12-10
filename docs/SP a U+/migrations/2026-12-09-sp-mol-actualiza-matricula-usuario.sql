@@ -1,5 +1,6 @@
--- TEST_UNIACC. Guarda USUARIO (caja MOL) y FECMOD al cerrar ficha.
--- Caller: uniacc-api grabar-plan-pagos → USUARIO_CAJA_MOL (test=69065, prod=68678).
+-- 20261210 JPS flujo cierre ficha: SP recibe @USUARIO caja MOL (test 69065 / prod 68678)
+-- para que MT_ALUMNO.USUARIO no quede en "MOL" al grabar; commit ab5dc23 (API 5a5810a).
+-- TEST_UNIACC. Caller: uniacc-api grabar-plan-pagos → USUARIO_CAJA_MOL.
 
 CREATE OR ALTER PROCEDURE dbo.SP_MOL_ACTUALIZA_MATRICULA_FIRMADA
 (

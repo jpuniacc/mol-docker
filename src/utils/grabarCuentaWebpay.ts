@@ -40,7 +40,7 @@ function beneficiosDeLaCuenta(
       montoSol: descuento.montoSolicitado ?? descuento.monto,
       montoApr: descuento.monto,
       monto: descuento.monto,
-      // CAE (CODBEN 4) = APLICABLE 2; becas/dctos = 1 (casuística POSBEN).
+      // 20261210 JPS flujo Webpay: CAE CODBEN 4 → APLICABLE 2; commit 12c6246.
       aplicable: codben === 4 ? 2 : 1,
       concepto: descuento.concepto === 'matricula' ? 'M' : 'A',
       corrpag,

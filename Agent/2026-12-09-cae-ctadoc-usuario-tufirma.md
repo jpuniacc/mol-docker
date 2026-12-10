@@ -50,18 +50,33 @@ Webpay nov `$200k` vs borrador dic `$225k` → API rechaza post-firma. Congelar 
 
 ---
 
-## 3. Commits (`dev`, 2026-12-10)
+## 3. Commits (`dev`, 2026-12-10 10:51 CLT)
 
-| Repo | SHA | Mensaje / lógica |
-|------|-----|------------------|
-| uniacc-api-docker | `b63d635` | CAE `APLICABLE=2` en plan post-firma |
-| uniacc-api-docker | `5a5810a` | `USUARIO` caja MOL → SP ficha |
-| uniacc-api-docker | `0128b96` | TuFirma default Preprod |
-| mol-docker | `12c6246` | CAE CODBEN/APLICABLE en grabado front |
-| mol-docker | `6ca892b` | SP CTADOC 21 + docs/migrations |
-| mol-docker | `ab5dc23` | SP ficha USUARIO migration + este handoff |
-| mol-docker | `a6a8a0a` | (previo) congelar dto/monto Webpay |
-| uniacc-api-docker | `13515ad` | (previo) rechazar grabado si diverge Webpay |
+Formato en código/SQL: `YYYYMMDD JPS flujo …, porque …; commit <sha>`.
+
+```
+20261210 JPS flujo post-firma CAE APLICABLE=2 (CODBEN 4), porque POSBEN casuística exige 2 y hardcodeábamos 1; commit b63d635
+20261210 JPS flujo cierre ficha USUARIO caja MOL (69065/68678) a SP, porque MT_ALUMNO quedaba en "MOL"; commit 5a5810a
+20261210 JPS flujo firma TuFirma fallback Preprod v3, porque Staging devolvía 503; commit 0128b96
+20261210 JPS flujo grabado front CAE con CODBEN 4 + APLICABLE 2, porque el pagaré sacaba el código y el SP no veía el beneficio; commit 12c6246
+20261210 JPS flujo SP grabar inserta CTADOC 21 + upsert POSBEN, porque faltaba la cuota CAE en la op de matrícula; commit 6ca892b
+20261210 JPS flujo SP ficha @USUARIO + handoff, porque la ficha no persistía caja MOL; commit ab5dc23
+20261210 JPS docs agent tabla SHAs; commit f1ab98c
+20261202 JPS (previo) congelar dto/monto Webpay entre meses; commit a6a8a0a
+20261202 JPS (previo) API rechaza grabado si monto ≠ Webpay; commit 13515ad
+```
+
+| Repo | SHA | Fecha | Asunto |
+|------|-----|-------|--------|
+| uniacc-api-docker | `b63d635` | 2026-12-10 10:51:15 -0300 | CAE APLICABLE=2 post-firma |
+| uniacc-api-docker | `5a5810a` | 2026-12-10 10:51:15 -0300 | USUARIO → SP ficha |
+| uniacc-api-docker | `0128b96` | 2026-12-10 10:51:15 -0300 | TuFirma Preprod |
+| mol-docker | `12c6246` | 2026-12-10 10:51:22 -0300 | CAE CODBEN/APLICABLE front |
+| mol-docker | `6ca892b` | 2026-12-10 10:51:22 -0300 | SP CTADOC 21 |
+| mol-docker | `ab5dc23` | 2026-12-10 10:51:22 -0300 | SP ficha USUARIO |
+| mol-docker | `f1ab98c` | 2026-12-10 10:51:28 -0300 | docs SHAs |
+| mol-docker | `a6a8a0a` | (previo) | congelar Webpay |
+| uniacc-api-docker | `13515ad` | (previo) | rechazar diverge Webpay |
 
 ---
 

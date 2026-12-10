@@ -1,3 +1,4 @@
+-- 20261210 JPS flujo grabar: CTADOC 21 CAE + upsert POSBEN sin rechazo estado≠2; commit 6ca892b.
 -- U+ Test. Graba dos pagarés (matrícula y arancel) cuando el contrato ya está firmado.
 -- El contrato de MT_CTADOC se arma aquí: @ano + @periodo + @codcarr + CORRCONTRATO.
 -- CORRCONTRATO se reserva en esta transacción. Si el grabado falla, el número vuelve atrás.

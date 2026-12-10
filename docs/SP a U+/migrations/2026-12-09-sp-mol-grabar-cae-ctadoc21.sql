@@ -1,6 +1,7 @@
--- TEST_UNIACC only. Spec: docs/superpowers/specs/2026-12-09-cae-ctadoc-cuota-grab-design.md
--- Adds MT_CTADOC CTADOC=21 cuota for beneficios with FPAGOGENERADA=21.
--- Rollback: restore previous OBJECT_DEFINITION of dbo.sp_mol_grabar_plan_pagos.
+-- 20261210 JPS flujo grabar CAE: inserta MT_CTADOC tipodoc 21 en la misma NUM_OPERACION
+-- cuando FPAGOGENERADA=21 (al pagar U+ mueve y deja NUM_OPERACION2); también upsert POSBEN
+-- sin exigir ESTADO=2 previo; commit 6ca892b. Spec: 2026-12-09-cae-ctadoc-cuota-grab-design.md
+-- TEST_UNIACC only. Rollback: OBJECT_DEFINITION previa / BACKUP-pre-cae-ctadoc.sql.
 
 -- U+ Test. Graba dos pagarés (matrícula y arancel) cuando el contrato ya está firmado.
 -- El contrato de MT_CTADOC se arma aquí: @ano + @periodo + @codcarr + CORRCONTRATO.

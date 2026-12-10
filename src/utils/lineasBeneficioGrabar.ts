@@ -21,6 +21,9 @@ export function lineasBeneficioGrabar(input: {
  * Líneas del plan de pagaré. Igual que el grabado Webpay: el CAE lleva CODBEN 4 para que
  * beneficiosDelPlan lo mande al SP (POSBEN estado 4 + documento FPAGOGENERADA 21).
  * El CAE en cero se conserva en el plan de pagaré, antes del descuento de matrícula.
+ *
+ * 20261210 JPS flujo pagaré: ya no se saca el CODBEN del CAE (antes iba null y el SP
+ * no insertaba POSBEN/CTAPAG 21); commit 12c6246.
  */
 export function lineasBeneficioPagare(input: {
   lineasArancel: LineaParaDocumentoDescuento[]
