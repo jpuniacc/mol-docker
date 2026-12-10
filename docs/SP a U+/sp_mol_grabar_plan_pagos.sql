@@ -2,9 +2,10 @@
 -- El contrato de MT_CTADOC se arma aquí: @ano + @periodo + @codcarr + CORRCONTRATO.
 -- CORRCONTRATO se reserva en esta transacción. Si el grabado falla, el número vuelve atrás.
 -- Los CORRPAGNUM entran reservados. Este SP pide el número de operación y las dos boletas.
--- Inserta MT_POSBEN en estado 4 (asignado) por cada beneficio que llega en @beneficios.
--- Estado 2 es aprobado: si ya existe para el mismo alumno, carrera, año y periodo,
--- se actualiza a estado 4. Otro estado en esa clave se rechaza.
+-- Upsert de MT_POSBEN en estado 4 (asignado) por cada beneficio que llega en @beneficios.
+-- Si ya existe la misma clave (CODBEN/ORDEN/CODCLI/CODCARR/ANO/PERIODO), se actualiza
+-- (incluido estado 4 preasignado): montos, num_operacion y estado 4. MOL manda al grabar.
+-- Si no existe, se inserta.
 -- El cargo (DOCITEM y boleta 41) es el bruto: pagaré más beneficios de ese concepto.
 -- Cada beneficio además es un pago (MT_CTAPAG con la forma de pago del beneficio
 -- y MT_CTADEP contra esa boleta). El pagaré tipo 5 queda por el saldo.
@@ -82,19 +83,6 @@ BEGIN
         THROW 50004, 'Hay un beneficio repetido en el plan.', 1;
     IF EXISTS (SELECT 1 FROM @beneficios WHERE monto <= 0 OR aplicable NOT IN (1, 2))
         THROW 50005, 'Cada beneficio necesita monto mayor que cero y aplicable 1 o 2.', 1;
-    IF EXISTS (
-        SELECT 1
-        FROM @beneficios b
-        INNER JOIN dbo.MT_POSBEN p
-            ON p.CODBEN = b.codben
-           AND p.ORDEN = 1
-           AND p.CODCLI = @codcli
-           AND p.CODCARR = @codcarr
-           AND p.ANO = @ano
-           AND p.PERIODO = CAST(@periodo AS varchar(2))
-        WHERE p.ESTADO IS NULL OR p.ESTADO <> 2
-    )
-        THROW 50006, 'Ya existe el beneficio en MT_POSBEN para este periodo.', 1;
     IF EXISTS (SELECT 1 FROM @beneficios WHERE concepto NOT IN ('M', 'A') OR corrpag IS NULL)
         THROW 50007, 'Cada beneficio necesita concepto M o A y su folio.', 1;
     IF EXISTS (SELECT corrpag FROM @beneficios GROUP BY corrpag HAVING COUNT(*) > 1)
@@ -367,7 +355,7 @@ BEGIN
            AND p.CODCARR = @codcarr
            AND p.ANO = @ano
            AND p.PERIODO = CAST(@periodo AS varchar(2))
-        WHEN MATCHED AND p.ESTADO = 2 THEN
+        WHEN MATCHED THEN
             UPDATE SET
                 PORC_SOL = b.porc_sol,
                 PORC_APR = b.porc_apr,
@@ -379,7 +367,7 @@ BEGIN
                 USUARIO = @usuario,
                 FECAPROB = COALESCE(p.FECAPROB, CAST(@hoy AS datetime)),
                 ESTADO = 4,
-                FECASIG = CAST(@hoy AS datetime),
+                FECASIG = COALESCE(p.FECASIG, CAST(@hoy AS datetime)),
                 num_operacion = @num_operacion,
                 MONTOINT = 0,
                 PORCINT = 0,
@@ -447,6 +435,50 @@ BEGIN
             @jornada
         FROM @beneficios b
         INNER JOIN dbo.MT_BENEFICIO ben ON ben.CODBEN = b.codben;
+
+        -- Cuota CAE (CTADOC 21) en la misma op de matrícula; al pagar U+ la mueve y deja NUM_OPERACION2.
+        INSERT INTO dbo.MT_CTADOC (
+            CTADOC, CTADOCNUM, CUOTA, NUMCUOT, CODCLI, CODAPOD, CODCARR,
+            MONTO, SALDO, SALDO_AD, ESTADO, RECIBIDO, CONTRATO, CAJA,
+            CTATRANS, FECVEN, VCTOORI, FECDEUDA, FECREP, UBICACION, TIPOCARR,
+            ANO, PERIODO, GASTOSOP, USUARIO, CODBAN, NUM_OPERACION,
+            FECREG, FECHA, SEDE, jornada
+        )
+        SELECT
+            21,
+            CAST(CAST(b.corrpag AS varchar(20)) + '01' AS decimal(20, 0)),
+            1,
+            1,
+            @codcli,
+            @codapod_boleta,
+            @codcarr,
+            b.monto,
+            b.monto,
+            0,
+            2,
+            'S',
+            @contrato,
+            @caja,
+            b.corrpag,
+            DATEFROMPARTS(@ano, 12, 31),
+            DATEFROMPARTS(@ano, 12, 31),
+            @hoy,
+            @hoy,
+            1,
+            1,
+            @ano,
+            @periodo,
+            0,
+            @usuario,
+            0,
+            @num_operacion,
+            @fecreg_caja,
+            @hoy,
+            'STGO',
+            @jornada
+        FROM @beneficios b
+        INNER JOIN dbo.MT_BENEFICIO ben ON ben.CODBEN = b.codben
+        WHERE ben.FPAGOGENERADA = 21;
 
         INSERT INTO dbo.MT_CTADEP (
             CTADOC, CTADOCNUM, CTAPAG, CTAPAGNUM, CODCLI, CODCARR, CODAPOD,
