@@ -50,16 +50,16 @@ Webpay nov `$200k` vs borrador dic `$225k` → API rechaza post-firma. Congelar 
 
 ---
 
-## 3. Commits (rellenar SHAs)
+## 3. Commits (`dev`, 2026-12-10)
 
 | Repo | SHA | Mensaje / lógica |
 |------|-----|------------------|
-| uniacc-api-docker | _(pendiente)_ | CAE `APLICABLE=2` en plan post-firma |
-| uniacc-api-docker | _(pendiente)_ | `USUARIO` caja MOL → SP ficha |
-| uniacc-api-docker | _(pendiente)_ | TuFirma default Preprod |
-| mol-docker | _(pendiente)_ | CAE CODBEN/APLICABLE en grabado front |
-| mol-docker | _(pendiente)_ | SP CTADOC 21 + docs/migrations |
-| mol-docker | _(pendiente)_ | SP ficha USUARIO migration |
+| uniacc-api-docker | `b63d635` | CAE `APLICABLE=2` en plan post-firma |
+| uniacc-api-docker | `5a5810a` | `USUARIO` caja MOL → SP ficha |
+| uniacc-api-docker | `0128b96` | TuFirma default Preprod |
+| mol-docker | `12c6246` | CAE CODBEN/APLICABLE en grabado front |
+| mol-docker | `6ca892b` | SP CTADOC 21 + docs/migrations |
+| mol-docker | `ab5dc23` | SP ficha USUARIO migration + este handoff |
 | mol-docker | `a6a8a0a` | (previo) congelar dto/monto Webpay |
 | uniacc-api-docker | `13515ad` | (previo) rechazar grabado si diverge Webpay |
 
