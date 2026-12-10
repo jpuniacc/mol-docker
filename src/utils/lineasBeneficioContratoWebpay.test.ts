@@ -4,7 +4,7 @@ import { TIPO_DOC_CAE } from '@/utils/documentosDescuentoContrato'
 import { lineasBeneficioContratoWebpay } from '@/utils/lineasBeneficioContratoWebpay'
 
 describe('lineasBeneficioContratoWebpay', () => {
-  it('incluye CAE con tipo PAGARÉ CAE y descripción Crédito CAE', () => {
+  it('incluye CAE con tipo PAGARÉ CAE y descripción Arancel CAE', () => {
     const lineas = lineasBeneficioContratoWebpay({
       descuentoMatricula: null,
       lineasArancel: [
@@ -26,7 +26,7 @@ describe('lineasBeneficioContratoWebpay', () => {
         concepto: 'arancel',
         documento: '—',
         tipoDocumento: TIPO_DOC_CAE,
-        descripcion: 'Crédito CAE',
+        descripcion: 'Arancel CAE',
         detalle: TIPO_DOC_CAE,
         monto: 2_590_000,
         vencimiento: '—',
@@ -55,6 +55,6 @@ describe('lineasBeneficioContratoWebpay', () => {
     })
     expect(lineas).toHaveLength(2)
     expect(lineas[0]?.descripcion).toBe('Beca Y')
-    expect(lineas[1]?.descripcion).toBe('Crédito CAE')
+    expect(lineas[1]?.descripcion).toBe('Arancel CAE')
   })
 })

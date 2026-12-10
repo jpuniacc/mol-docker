@@ -71,9 +71,9 @@ describe('lineasBeneficioPagare', () => {
     monto: 1200000,
   }
 
-  it('deja el CAE sin CODBEN y conserva el del arancel y el de matrícula anticipada', () => {
+  it('conserva el CODBEN 4 del CAE para que el SP genere POSBEN/CTAPAG 21', () => {
     const lineas = lineasBeneficioPagare({ lineasArancel: [arancel], descuentoMatricula, cae })
-    expect(lineas.map((l) => l.codben)).toEqual(['2039', undefined, '2100'])
+    expect(lineas.map((l) => l.codben)).toEqual(['2039', '4', '2100'])
     expect(lineas.find((l) => l.flujo === 'CAE')?.monto).toBe(1200000)
     expect(lineas.find((l) => l.flujo === 'DESCUENTO_MATRICULA')?.monto).toBe(30000)
   })
@@ -84,13 +84,13 @@ describe('lineasBeneficioPagare', () => {
     expect(lineasBeneficioGrabar(entrada).map((l) => l.codben)).toEqual(['2039', '4', '2100'])
   })
 
-  it('conserva el CAE en cero, sin CODBEN, antes del descuento de matrícula', () => {
+  it('conserva el CAE en cero con CODBEN, antes del descuento de matrícula', () => {
     const lineas = lineasBeneficioPagare({
       lineasArancel: [arancel],
       descuentoMatricula,
       cae: { ...cae, monto: 0 },
     })
     expect(lineas.map((l) => l.flujo)).toEqual(['INTERNA', 'CAE', 'DESCUENTO_MATRICULA'])
-    expect(lineas[1]?.codben).toBeUndefined()
+    expect(lineas[1]?.codben).toBe('4')
   })
 })

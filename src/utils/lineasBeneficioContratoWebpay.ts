@@ -48,7 +48,7 @@ export function lineasBeneficioContratoWebpay(input: {
     lineas.push(base('arancel', fila.descripcion, fila.monto))
   }
   if (input.montoCae > 0) {
-    lineas.push(base('arancel', 'Crédito CAE', input.montoCae, TIPO_DOC_CAE))
+    lineas.push(base('arancel', 'Arancel CAE', input.montoCae, TIPO_DOC_CAE))
   }
   return lineas
 }

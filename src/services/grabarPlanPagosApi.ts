@@ -223,7 +223,8 @@ function beneficiosDelPlan(pago: MockPagoMatricula): BeneficioPlanPagos[] {
       montoSol: descuento.montoSolicitado ?? descuento.monto,
       montoApr: descuento.monto,
       monto: descuento.monto,
-      aplicable: 1,
+      // CAE (CODBEN 4) = APLICABLE 2; becas/dctos = 1 (casuística POSBEN).
+      aplicable: codben === 4 ? 2 : 1,
       concepto: descuento.concepto === 'matricula' ? 'M' : 'A',
       corrpag,
     })

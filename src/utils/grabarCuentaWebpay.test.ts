@@ -55,11 +55,11 @@ describe('armarGrabarCuentaWebpay', () => {
           tipoDocumento: 'PAGARÉ CAE',
           descripcion: 'CAE',
           detalle: 'PAGARÉ CAE',
-          monto: 0,
+          monto: 80_000,
           vencimiento: '29/12/2027',
           codben: '4',
           porc: 0,
-          montoSolicitado: 0,
+          montoSolicitado: 80_000,
         },
       ],
     })
@@ -76,6 +76,17 @@ describe('armarGrabarCuentaWebpay', () => {
         aplicable: 1,
         concepto: 'A',
         corrpag: '90121376727',
+      },
+      {
+        codben: 4,
+        porcSol: 0,
+        porcApr: 0,
+        montoSol: 80_000,
+        montoApr: 80_000,
+        monto: 80_000,
+        aplicable: 2,
+        concepto: 'A',
+        corrpag: '90121376728',
       },
     ])
   })

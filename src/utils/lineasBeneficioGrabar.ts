@@ -18,9 +18,8 @@ export function lineasBeneficioGrabar(input: {
 }
 
 /**
- * Líneas del plan de pagaré. Parten de las mismas que el grabado Webpay, pero el CAE va sin
- * CODBEN: beneficiosDelPlan lo omite, como antes del código 4. El descuento de matrícula
- * conserva su CODBEN para que el grabado lo inserte en MT_POSBEN.
+ * Líneas del plan de pagaré. Igual que el grabado Webpay: el CAE lleva CODBEN 4 para que
+ * beneficiosDelPlan lo mande al SP (POSBEN estado 4 + documento FPAGOGENERADA 21).
  * El CAE en cero se conserva en el plan de pagaré, antes del descuento de matrícula.
  */
 export function lineasBeneficioPagare(input: {
@@ -28,16 +27,10 @@ export function lineasBeneficioPagare(input: {
   descuentoMatricula: LineaParaDocumentoDescuento | null
   cae: LineaParaDocumentoDescuento | null
 }): LineaParaDocumentoDescuento[] {
-  const sinCodben = (linea: LineaParaDocumentoDescuento): LineaParaDocumentoDescuento => {
-    const { codben: _codben, porc: _porc, montoSolicitado: _montoSolicitado, ...resto } = linea
-    return resto
-  }
-  const lineas = lineasBeneficioGrabar(input).map((linea) =>
-    linea === input.cae ? sinCodben(linea) : linea,
-  )
+  const lineas = lineasBeneficioGrabar(input)
   if (input.cae && input.cae.monto <= 0) {
     const indice = lineas.findIndex((linea) => linea.concepto === 'matricula')
-    lineas.splice(indice === -1 ? lineas.length : indice, 0, sinCodben(input.cae))
+    lineas.splice(indice === -1 ? lineas.length : indice, 0, input.cae)
   }
   return lineas
 }

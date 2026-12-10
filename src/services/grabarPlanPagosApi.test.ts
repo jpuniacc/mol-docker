@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { armarGrabarCuentaMixta } from '@/services/grabarPlanPagosApi'
+import { armarGrabarCuentaMixta, armarGrabarPlanPagos } from '@/services/grabarPlanPagosApi'
 import type { MockCuotaPagareDetalle, MockPagoMatricula } from '@/stores/mockMatriculaContext'
 
 function cuota(item: 1 | 2, monto: number, folio: string): MockCuotaPagareDetalle {
@@ -41,6 +41,64 @@ const base = {
   periodo: 1 as const,
   caja: 997,
 }
+
+describe('armarGrabarPlanPagos', () => {
+  it('incluye CAE CODBEN 4 con APLICABLE 2 en @beneficios', () => {
+    const plan = pago([
+      cuota(1, 200_000, '90121413030'),
+      cuota(2, 1_000_000, '90121413031'),
+    ])
+    plan.descuentos = [
+      {
+        concepto: 'arancel',
+        documento: '90121413033',
+        tipoDocumento: 'BECAS INTERNAS ASIGNADAS',
+        descripcion: 'Beca',
+        detalle: 'BECAS INTERNAS ASIGNADAS',
+        monto: 1_206_000,
+        vencimiento: '15/03/2027',
+        codben: '1809',
+        porc: 40,
+        montoSolicitado: 1_206_000,
+      },
+      {
+        concepto: 'arancel',
+        documento: '90121413034',
+        tipoDocumento: 'PAGARÉ CAE',
+        descripcion: 'Arancel CAE',
+        detalle: 'PAGARÉ CAE',
+        monto: 814_000,
+        vencimiento: '15/03/2027',
+        codben: '4',
+        porc: 0,
+        montoSolicitado: 814_000,
+      },
+    ]
+    const armado = armarGrabarPlanPagos({
+      ...base,
+      pago: plan,
+    })
+    expect(armado.ok).toBe(true)
+    if (!armado.ok) return
+    expect(armado.payload.beneficios).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          codben: 1809,
+          aplicable: 1,
+          concepto: 'A',
+          corrpag: '90121413033',
+        }),
+        expect.objectContaining({
+          codben: 4,
+          aplicable: 2,
+          monto: 814_000,
+          concepto: 'A',
+          corrpag: '90121413034',
+        }),
+      ]),
+    )
+  })
+})
 
 describe('armarGrabarCuentaMixta', () => {
   it('matrícula Webpay y arancel pagaré manda el monto de la tarjeta y el folio del pagaré', () => {

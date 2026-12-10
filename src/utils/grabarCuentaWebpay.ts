@@ -32,14 +32,16 @@ function beneficiosDeLaCuenta(
     const corrpag = (descuento.documento ?? '').trim()
     if (!/^\d+$/.test(corrpag)) return { ok: false, error: 'Falta el folio de un beneficio' }
     const porc = descuento.porc ?? 0
+    const codben = Number(codigo)
     beneficios.push({
-      codben: Number(codigo),
+      codben,
       porcSol: porc,
       porcApr: porc,
       montoSol: descuento.montoSolicitado ?? descuento.monto,
       montoApr: descuento.monto,
       monto: descuento.monto,
-      aplicable: 1,
+      // CAE (CODBEN 4) = APLICABLE 2; becas/dctos = 1 (casuística POSBEN).
+      aplicable: codben === 4 ? 2 : 1,
       concepto: descuento.concepto === 'matricula' ? 'M' : 'A',
       corrpag,
     })
