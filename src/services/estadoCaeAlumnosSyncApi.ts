@@ -74,7 +74,9 @@ export async function syncEstadoCaeAlumnosFromErp(): Promise<EstadoCaeAlumnosSyn
   }
 }
 
-/** Refresco puntual de beneficios POSBEN para un alumno (mirror ← U+ ambiente activo). */
+/** Refresco puntual de beneficios POSBEN para un alumno (mirror ← U+ ambiente activo).
+ * 20261215 JPS flujo front refresh CAE con rutAlumno, porque POSBEN usa RUT y MOL muestra codcli académico; commit 155e753
+ */
 export async function refreshEstadoCaeAlumnoFromErp(input: {
   codcli: string
   anio?: number

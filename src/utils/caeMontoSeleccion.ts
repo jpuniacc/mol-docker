@@ -6,7 +6,9 @@ export type ChipMontoCae =
   | { tipo: 'fijo'; monto: number; label: string }
   | { tipo: 'saldo'; monto: number; label: string }
 
-/** Máximo CAE que puede bajar el arancel: min(asignado, saldo tras becas). */
+/** Máximo CAE que puede bajar el arancel: min(asignado, saldo tras becas).
+ * 20261215 JPS flujo copago CAE real al “usar todo”, porque el modal hardcodeaba $0 si asignado < saldo; commit 155e753
+ */
 export function montoCaeMaximoAplicar(asignado: number, saldoTrasBeca: number): number {
   const max = Math.max(0, Math.round(asignado))
   const saldo = Math.max(0, Math.round(saldoTrasBeca))

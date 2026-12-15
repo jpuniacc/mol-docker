@@ -80,6 +80,28 @@ Formato en código/SQL: `YYYYMMDD JPS flujo …, porque …; commit <sha>`.
 
 ---
 
-## 4. Fuera de este paquete (working tree sucio, no incluido)
+## 4. Paquete follow-up 2026-12-15 (dev → qa/main)
 
-CAE monto selección UI, sync borrador sesión huérfana, discapacidad step, scripts reintegros, `docs/cursor-chat-recovery`, `backups/`, etc. Quedan locales hasta otro commit.
+### F) Mirror vacío / codcli académico vs RUT
+Verificación CAE leía solo mirror; refresh ERP usaba `codcli` MOL (p.ej. `20241PSIC1VR057`) pero `MT_POSBEN.CODCLI` es RUT sin DV → 0 filas → “en espera” pese a CAE en U+ Test.
+
+**Lógica del fix:** `POST /estado-cae-alumnos/refresh` resuelve RUT desde progreso/body; front tras `pendiente_resolucion` refresca con `rutAlumno` y muestra “Cargando tus beneficios…”.
+
+### G) Copago $0 mentiroso al “usar todo el CAE”
+Si CAE asignado < saldo tras becas, el modal confirmaba copago `$0` hardcodeado y el resumen luego mostraba resto (caso Bárbara 268.032).
+
+**Lógica del fix:** aplicar `min(asignado, saldo)` y mostrar copago real.
+
+```
+20261215 JPS flujo API refresh POSBEN mirror por RUT, porque codcli académico no matchea MT_POSBEN; commit 9a647f9
+20261215 JPS flujo CAE monto UI + refresh front + copago real, porque espera falsa y copago $0 incorrecto; commit 155e753
+```
+
+| Repo | SHA | Asunto |
+|------|-----|--------|
+| uniacc-api-docker | `9a647f9` | refresh POSBEN por RUT |
+| mol-docker | `155e753` | CAE monto UI, refresh, copago |
+
+## 5. Aún fuera de este paquete (working tree)
+
+Discapacidad step, scripts reintegros, `docs/cursor-chat-recovery`, `backups/`, specs/plans CAE sin cablear, etc.
