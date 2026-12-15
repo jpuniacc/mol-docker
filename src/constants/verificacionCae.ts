@@ -12,8 +12,10 @@ export const VERIFICACION_CAE_UI = {
   cardDescripcion: 'Validamos que exista resolución CAE para el periodo activo antes de continuar.',
   badgeEnEspera: 'En espera',
   badgeVerificando: 'Verificando…',
+  badgeCargandoBeneficios: 'Actualizando…',
   badgeCaeActivo: 'CAE activo',
   verificandoDescripcion: 'Estamos validando si existe resolución CAE para el periodo activo.',
+  cargandoBeneficiosDescripcion: 'Cargando tus beneficios…',
   pendienteTitulo: 'Rematrícula en espera',
   pendienteMensaje:
     'Detectamos que tienes CAE activo, pero aún no está disponible la resolución para este periodo. Tu registro de rematrícula quedará guardado en espera. Te avisaremos cuando puedas continuar.',
@@ -29,6 +31,6 @@ export const VERIFICACION_CAE_UI = {
   contextoCodcli: 'codcli',
   reintentar: 'Reintentar verificación',
   volver: 'Volver a datos personales',
-  reintentando: 'Verificando…',
+  reintentando: 'Cargando tus beneficios…',
   ayudaBotones: 'Si acabas de recibir confirmación de tu resolución CAE, pulsa reintentar.',
 } as const

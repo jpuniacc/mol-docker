@@ -59,6 +59,7 @@ import { detectarConveniosAlumno } from '@/services/convenioAlumno'
 import { fetchBeneficioPeriodo } from '@/services/fetchBeneficioPeriodo'
 import { fmtMontoClp, fetchPlanPagosMvByCodcli } from '@/services/fetchPlanPagosMv'
 import { contextoMolAuditoria, type ContextoMolAuditoriaOpciones } from '@/services/molAuditContext'
+import { refreshEstadoCaeAlumnoFromErp } from '@/services/estadoCaeAlumnosSyncApi'
 import { ejecutarVerificacionCae } from '@/services/verificacionCae'
 import {
   consultarResolucionBecaEstatal,
@@ -414,6 +415,7 @@ const plan = computed(() => mockCtx.selectedPlanPagos)
 
 const verificandoCae = ref(false)
 const reintentandoCae = ref(false)
+const cargandoBeneficiosCae = ref(false)
 const reintentandoEstatal = ref(false)
 
 const carteraBeneficiosRow = ref<CarteraBeneficioRow | null>(null)
@@ -767,10 +769,8 @@ async function decidirEsperaInicial() {
     await entrarSiBecaEstatalOPlan()
   } else if (mockCtx.verificacionCae?.resultado === 'continua') {
     await entrarSiBecaEstatalOPlan()
-  } else if (mockCtx.verificacionCae?.resultado === 'pendiente_resolucion') {
-    await reservarEspera('CAE')
-    subPaso.value = 'verificacion-cae'
   } else {
+    // Sin resultado o pendiente_resolucion: revalidar (pendiente en sesión puede estar stale).
     await correrVerificacionCae()
   }
 }
@@ -812,24 +812,47 @@ async function correrVerificacionCae(reintento = false) {
     esMock: mockCtx.tieneAlumnoSeleccionado,
   })
 
+  const payloadVerificacion = {
+    codcli,
+    anioPeriodo: anio,
+    semestrePeriodo: semestre,
+    sesionId: ctx.sesionId,
+    rutAlumno: ctx.rutAlumno,
+    nombreAlumno: ctx.nombreAlumno,
+    periodoLabel: ctx.periodoLabel,
+    esMock: ctx.esMock,
+    urlOrigen: ctx.urlOrigen,
+  }
+
   try {
-    const { data, error } = await ejecutarVerificacionCae({
-      codcli,
-      anioPeriodo: anio,
-      semestrePeriodo: semestre,
-      sesionId: ctx.sesionId,
-      rutAlumno: ctx.rutAlumno,
-      nombreAlumno: ctx.nombreAlumno,
-      periodoLabel: ctx.periodoLabel,
-      esMock: ctx.esMock,
-      urlOrigen: ctx.urlOrigen,
-    })
+    let { data, error } = await ejecutarVerificacionCae(payloadVerificacion)
 
     if (error || !data) {
       console.warn('[verificacionCae]', error)
       toast.error('No se pudo verificar CAE. Intenta de nuevo.')
       subPaso.value = 'verificacion-cae'
       return
+    }
+
+    if (data.resultado === 'pendiente_resolucion') {
+      cargandoBeneficiosCae.value = true
+      const refresh = await refreshEstadoCaeAlumnoFromErp({
+        codcli,
+        anio,
+        semestre,
+        rutAlumno: ctx.rutAlumno,
+      })
+      if (!refresh.ok) {
+        console.warn('[verificacionCae] refresh U+', refresh.error)
+      }
+
+      ;({ data, error } = await ejecutarVerificacionCae(payloadVerificacion))
+      if (error || !data) {
+        console.warn('[verificacionCae] post-refresh', error)
+        toast.error('No se pudo verificar CAE. Intenta de nuevo.')
+        subPaso.value = 'verificacion-cae'
+        return
+      }
     }
 
     mockCtx.setVerificacionCae({ resultado: data.resultado })
@@ -842,6 +865,7 @@ async function correrVerificacionCae(reintento = false) {
     await reservarEspera('CAE')
     subPaso.value = 'verificacion-cae'
   } finally {
+    cargandoBeneficiosCae.value = false
     verificandoCae.value = false
     reintentandoCae.value = false
   }
@@ -1323,7 +1347,7 @@ function anterior() {
 }
 
 const estadoVerificacionCae = computed((): 'verificando' | 'pendiente' => {
-  if (verificandoCae.value || reintentandoCae.value) return 'verificando'
+  if (verificandoCae.value || reintentandoCae.value || cargandoBeneficiosCae.value) return 'verificando'
   return 'pendiente'
 })
 </script>
@@ -1342,6 +1366,7 @@ const estadoVerificacionCae = computed((): 'verificando' | 'pendiente' => {
       v-else-if="subPaso === 'verificacion-cae'"
       :estado="estadoVerificacionCae"
       :reintentando="reintentandoCae"
+      :cargando-beneficios="cargandoBeneficiosCae"
       :periodo-label="periodoActivoLabel"
       :nombre-alumno="nombreMostrado"
       :codcli="codcliMostrado"

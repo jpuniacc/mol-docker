@@ -3,6 +3,8 @@ import { defineStore } from 'pinia'
 import { consultarMolBorrador, guardarMolBorrador } from '@/services/borradorRematriculaApi'
 import {
   decidirBorrador,
+  senalesCierreDesdePayload,
+  tieneCierreBorrador,
   type ClaveBorradorRematricula,
 } from '@/utils/borradorRematriculaSync'
 
@@ -86,6 +88,10 @@ type StoredAlumnoMatriculaContext = {
   envioFirmaIniciado: boolean
   cuentaWebpayGrabada: boolean
   planCuentaWebpay: PlanCuentaWebpayPersistido | null
+  /** Monto CAE elegido por el alumno (CLP entero). */
+  montoCaeSeleccionado: number | null
+  /** true tras confirmar en el modal de selección CAE. */
+  caeMontoConfirmado: boolean
 }
 
 function sanitizeConveniosDocumentos(v: unknown): Record<string, MockConvenioDocumento> {
@@ -262,7 +268,9 @@ function hasAnyProgressPayload(parsed: Partial<StoredAlumnoMatriculaContext>): b
     (typeof parsed.pasoAlcanzado === 'number' && parsed.pasoAlcanzado > 1) ||
     parsed.envioFirmaIniciado === true ||
     parsed.cuentaWebpayGrabada === true ||
-    parsed.planCuentaWebpay != null
+    parsed.planCuentaWebpay != null ||
+    parsed.caeMontoConfirmado === true ||
+    (typeof parsed.montoCaeSeleccionado === 'number' && parsed.montoCaeSeleccionado > 0)
   )
 }
 
@@ -328,6 +336,8 @@ export const useMatriculaAlumnoContextStore = defineStore('matriculaAlumnoContex
     envioFirmaIniciado: false,
     cuentaWebpayGrabada: false,
     planCuentaWebpay: null as PlanCuentaWebpayPersistido | null,
+    montoCaeSeleccionado: null as number | null,
+    caeMontoConfirmado: false,
     borradorActualizadoEn: null as string | null,
     borradorPendienteDeSubir: false,
     claveBorrador: null as ClaveBorradorRematricula | null,
@@ -368,6 +378,8 @@ export const useMatriculaAlumnoContextStore = defineStore('matriculaAlumnoContex
         envioFirmaIniciado: this.envioFirmaIniciado,
         cuentaWebpayGrabada: this.cuentaWebpayGrabada,
         planCuentaWebpay: this.planCuentaWebpay,
+        montoCaeSeleccionado: this.montoCaeSeleccionado,
+        caeMontoConfirmado: this.caeMontoConfirmado,
       }
     },
 
@@ -434,11 +446,16 @@ export const useMatriculaAlumnoContextStore = defineStore('matriculaAlumnoContex
         return false
       }
       const remoto = consulta.remoto
+      const payloadSesion = this.payloadActual()
       const decision = decidirBorrador({
-        sesionTieneAvance: hasAnyProgressPayload(this.payloadActual()),
+        sesionTieneAvance: hasAnyProgressPayload(payloadSesion),
         pendienteDeSubir: this.borradorPendienteDeSubir,
         sesionActualizadoEn: this.borradorActualizadoEn,
         servidorActualizadoEn: remoto?.actualizadoEn ?? null,
+        sesionTieneCierre: tieneCierreBorrador(senalesCierreDesdePayload(payloadSesion)),
+        servidorTieneCierre: tieneCierreBorrador(
+          senalesCierreDesdePayload(remoto?.payload ?? null),
+        ),
       })
       if (decision === 'usar-servidor' && remoto) {
         this.aplicarCampos(remoto.payload)
@@ -464,7 +481,8 @@ export const useMatriculaAlumnoContextStore = defineStore('matriculaAlumnoContex
       webpayMatriculaEstado?: 'autorizada'
       medioArancel?: 'webpay'
       webpayArancelEstado?: 'autorizada'
-      firmaCompletada?: true
+      firmaCompletada?: boolean
+      envioFirmaIniciado?: false
       limpiarArancelWebpay?: true
     }) {
       if (parche.medioMatricula) this.medioMatricula = parche.medioMatricula
@@ -479,6 +497,8 @@ export const useMatriculaAlumnoContextStore = defineStore('matriculaAlumnoContex
         }
       }
       if (parche.firmaCompletada === true) this.firmaCompletada = true
+      if (parche.firmaCompletada === false) this.firmaCompletada = false
+      if (parche.envioFirmaIniciado === false) this.envioFirmaIniciado = false
       this.persistToSessionStorage()
     },
 
@@ -547,6 +567,8 @@ export const useMatriculaAlumnoContextStore = defineStore('matriculaAlumnoContex
         this.envioFirmaIniciado = parsed.envioFirmaIniciado === true
         this.cuentaWebpayGrabada = parsed.cuentaWebpayGrabada === true
         this.planCuentaWebpay = planCuentaWebpayPersistido(parsed.planCuentaWebpay)
+        this.montoCaeSeleccionado = montoWebpayPersistido(parsed.montoCaeSeleccionado)
+        this.caeMontoConfirmado = parsed.caeMontoConfirmado === true
     },
 
     hydrateFromSessionStorage() {
@@ -619,8 +641,16 @@ export const useMatriculaAlumnoContextStore = defineStore('matriculaAlumnoContex
       this.envioFirmaIniciado = false
       this.cuentaWebpayGrabada = false
       this.planCuentaWebpay = null
+      this.montoCaeSeleccionado = null
+      this.caeMontoConfirmado = false
       this.resetStoresErp()
       this.clearSessionStorage()
+    },
+
+    setMontoCaeSeleccionado(monto: number | null, confirmado = true) {
+      this.montoCaeSeleccionado = montoWebpayPersistido(monto)
+      this.caeMontoConfirmado = confirmado && this.montoCaeSeleccionado != null
+      this.persistToSessionStorage()
     },
 
     marcarPasoAlcanzado(paso: number) {

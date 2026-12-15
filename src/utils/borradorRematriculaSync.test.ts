@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { claveBorradorValida, decidirBorrador } from '@/utils/borradorRematriculaSync'
+import {
+  claveBorradorValida,
+  decidirBorrador,
+  senalesCierreDesdePayload,
+  tieneCierreBorrador,
+} from '@/utils/borradorRematriculaSync'
 
 describe('decidirBorrador', () => {
   it('usa el servidor si la sesión no tiene avance', () => {
@@ -77,6 +82,60 @@ describe('decidirBorrador', () => {
         servidorActualizadoEn: '2026-10-11T12:00:00.000Z',
       }),
     ).toBe('nada')
+  })
+
+  it('sesión huérfana con cierre cede al servidor limpio aunque la sesión sea más nueva', () => {
+    expect(
+      decidirBorrador({
+        sesionTieneAvance: true,
+        pendienteDeSubir: false,
+        sesionActualizadoEn: '2026-10-11T14:00:00.000Z',
+        servidorActualizadoEn: '2026-10-11T13:00:00.000Z',
+        sesionTieneCierre: true,
+        servidorTieneCierre: false,
+      }),
+    ).toBe('usar-servidor')
+  })
+
+  it('sesión con cierre pendiente de subir no cede al servidor limpio', () => {
+    expect(
+      decidirBorrador({
+        sesionTieneAvance: true,
+        pendienteDeSubir: true,
+        sesionActualizadoEn: '2026-10-11T14:00:00.000Z',
+        servidorActualizadoEn: '2026-10-11T13:00:00.000Z',
+        sesionTieneCierre: true,
+        servidorTieneCierre: false,
+      }),
+    ).toBe('subir-sesion')
+  })
+
+  it('si ambas tienen cierre y la sesión es más nueva, no toca', () => {
+    expect(
+      decidirBorrador({
+        sesionTieneAvance: true,
+        pendienteDeSubir: false,
+        sesionActualizadoEn: '2026-10-11T14:00:00.000Z',
+        servidorActualizadoEn: '2026-10-11T13:00:00.000Z',
+        sesionTieneCierre: true,
+        servidorTieneCierre: true,
+      }),
+    ).toBe('nada')
+  })
+})
+
+describe('senalesCierreDesdePayload', () => {
+  it('detecta firma, envío o plan de pago', () => {
+    expect(tieneCierreBorrador(senalesCierreDesdePayload({ firmaCompletada: true }))).toBe(true)
+    expect(tieneCierreBorrador(senalesCierreDesdePayload({ envioFirmaIniciado: true }))).toBe(true)
+    expect(
+      tieneCierreBorrador(senalesCierreDesdePayload({ pagoMatricula: { medio: 'pagare' } })),
+    ).toBe(true)
+    expect(
+      tieneCierreBorrador(
+        senalesCierreDesdePayload({ contactoCorreoValidado: 'a@b.cl', firmaCompletada: false }),
+      ),
+    ).toBe(false)
   })
 })
 

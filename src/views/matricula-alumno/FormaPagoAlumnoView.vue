@@ -28,13 +28,14 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import AccionesFlujo from '@/components/rematricula/AccionesFlujo.vue'
+import CaeMontoSeleccionDialog from '@/components/rematricula/CaeMontoSeleccionDialog.vue'
 import RetencionMicroStepper from '@/components/matricula/RetencionMicroStepper.vue'
 import TextoPortalSolicitudes from '@/components/rematricula/TextoPortalSolicitudes.vue'
 import { esFuenteReintegroCartera, MSG_DEUDA_PENDIENTE } from '@/constants/carteraOficial'
 import { estadoCarteraOficial } from '@/services/carteraOficialApi'
 import ConvenioVigenteUpload from '@/components/rematricula/ConvenioVigenteUpload.vue'
 import { useAlumnoRematriculaFuente } from '@/composables/useAlumnoRematriculaFuente'
-import { BadgePercent, Check, ChevronDown, Clock, CreditCard, FileText, GraduationCap, TriangleAlert } from 'lucide-vue-next'
+import { BadgePercent, Check, ChevronDown, Clock, CreditCard, FileText, GraduationCap, Pencil, TriangleAlert } from 'lucide-vue-next'
 import { abrirCasoRematricula, consultarCasosAlumno } from '@/services/casoRematriculaApi'
 import {
   consultarCarteraBeneficios,
@@ -52,6 +53,7 @@ import {
 import { fmtMontoClp, fetchPlanPagosMvByCodcli } from '@/services/fetchPlanPagosMv'
 import { fetchMontoCaeAprobadoAlumno } from '@/services/fetchMnpEstadoCaeAlumnos'
 import { contextoMolAuditoria, type ContextoMolAuditoriaOpciones } from '@/services/molAuditContext'
+import { refreshEstadoCaeAlumnoFromErp } from '@/services/estadoCaeAlumnosSyncApi'
 import { ejecutarVerificacionCae } from '@/services/verificacionCae'
 import { pedirNumeroOperacion } from '@/services/contratoFirmaApi'
 import { registrarFormaPagoAudit } from '@/services/formaPagoAuditLog'
@@ -130,6 +132,7 @@ import {
   type CuotaPagareDraftRow,
 } from '@/utils/pagareCuotasDraft'
 import { fechaInicioPagarePeriodo } from '@/utils/pagareFechaInicio'
+import { CAE_MONTO_MINIMO, clampMontoCaeSeleccionado } from '@/utils/caeMontoSeleccion'
 import { prelacionArancelCae } from '@/utils/prelacionArancelCae'
 import { armarReservaDescuentoUi } from '@/utils/reservaDescuentoUi'
 import MatriculaAlumnoVerificacionCaeStep from '@/views/matricula-alumno/MatriculaAlumnoVerificacionCaeStep.vue'
@@ -146,7 +149,7 @@ const alumnoCtx = useMatriculaAlumnoContextStore()
 const periodoActivo = usePeriodoActivoStore()
 const erpSpAmbiente = useErpSpAmbienteStore()
 const { label: periodoActivoLabel } = storeToRefs(periodoActivo)
-const { pagoMatricula } = storeToRefs(alumnoCtx)
+const { pagoMatricula, montoCaeSeleccionado, caeMontoConfirmado } = storeToRefs(alumnoCtx)
 const fuente = useAlumnoRematriculaFuente()
 const {
   nombreMostrado,
@@ -613,6 +616,7 @@ async function cargarMontoCaeDocumento(): Promise<void> {
 
 const verificandoCae = ref(false)
 const reintentandoCae = ref(false)
+const cargandoBeneficiosCae = ref(false)
 const reintentandoEstatal = ref(false)
 const reservaMatricula = ref<ReservaDescuentoMatriculaAplicar | null>(null)
 
@@ -1120,14 +1124,11 @@ async function decidirEsperaInicial() {
   if (errorCarteraBeneficios.value) return
   if (!requiereCae.value) {
     await entrarSiBecaEstatalOPlan()
-  } else if (alumnoCtx.verificacionCae?.resultado === 'continua') {
-    await entrarSiBecaEstatalOPlan()
-  } else if (alumnoCtx.verificacionCae?.resultado === 'pendiente_resolucion') {
-    await asegurarReservaSiEspera('CAE')
-    subPaso.value = 'verificacion-cae'
-  } else {
-    await correrVerificacionCae()
+    return
   }
+  // Siempre revalidar contra mirror/POSBEN: el borrador/sesión puede quedar stale
+  // (p. ej. pendiente_resolucion o un continua viejo) y dejar la UI colgada.
+  await correrVerificacionCae()
 }
 
 async function reintentarTrasCartera() {
@@ -1167,24 +1168,50 @@ async function correrVerificacionCae(reintento = false) {
     esMock: false,
   })
 
+  const payloadVerificacion = {
+    codcli,
+    anioPeriodo: anio,
+    semestrePeriodo: semestre,
+    sesionId: ctx.sesionId,
+    rutAlumno: ctx.rutAlumno,
+    nombreAlumno: ctx.nombreAlumno,
+    periodoLabel: ctx.periodoLabel,
+    esMock: ctx.esMock,
+    urlOrigen: ctx.urlOrigen,
+  }
+
   try {
-    const { data, error } = await ejecutarVerificacionCae({
-      codcli,
-      anioPeriodo: anio,
-      semestrePeriodo: semestre,
-      sesionId: ctx.sesionId,
-      rutAlumno: ctx.rutAlumno,
-      nombreAlumno: ctx.nombreAlumno,
-      periodoLabel: ctx.periodoLabel,
-      esMock: ctx.esMock,
-      urlOrigen: ctx.urlOrigen,
-    })
+    // 1) Mirror primero
+    let { data, error } = await ejecutarVerificacionCae(payloadVerificacion)
 
     if (error || !data) {
       console.warn('[verificacionCae]', error)
       mostrarErrorRematricula('No se pudo verificar CAE. Intenta de nuevo.')
       subPaso.value = 'verificacion-cae'
       return
+    }
+
+    // 2) Si aún no hay resolución, refrescar desde U+ (ambiente activo = TEST) y revalidar
+    if (data.resultado === 'pendiente_resolucion') {
+      cargandoBeneficiosCae.value = true
+      const refresh = await refreshEstadoCaeAlumnoFromErp({
+        codcli,
+        anio,
+        semestre,
+        // POSBEN.CODCLI = RUT sin DV; codcli MOL puede ser académico (p.ej. 20241PSIC1VR057).
+        rutAlumno: ctx.rutAlumno,
+      })
+      if (!refresh.ok) {
+        console.warn('[verificacionCae] refresh U+', refresh.error)
+      }
+
+      ;({ data, error } = await ejecutarVerificacionCae(payloadVerificacion))
+      if (error || !data) {
+        console.warn('[verificacionCae] post-refresh', error)
+        mostrarErrorRematricula('No se pudo verificar CAE. Intenta de nuevo.')
+        subPaso.value = 'verificacion-cae'
+        return
+      }
     }
 
     alumnoCtx.setVerificacionCae({ resultado: data.resultado })
@@ -1197,6 +1224,7 @@ async function correrVerificacionCae(reintento = false) {
     await asegurarReservaSiEspera('CAE')
     subPaso.value = 'verificacion-cae'
   } finally {
+    cargandoBeneficiosCae.value = false
     verificandoCae.value = false
     reintentandoCae.value = false
   }
@@ -1384,7 +1412,49 @@ function resumenPrelacionArancel() {
     arancelBruto: montoBrutoArancel(),
     montoBecasInternas: montoBeneficiosArancel(),
     montoCaeAprobado: montoCaeAprobado.value,
+    // Sin confirmar: no aplicar CAE al total (0). Null haría fallback al asignado.
+    montoCaeSeleccionado: caeMontoConfirmado.value ? montoCaeSeleccionado.value : 0,
   })
+}
+
+const caeMontoDialogOpen = ref(false)
+
+const puedeElegirMontoCae = computed(() => {
+  if (montoCaeAprobado.value < CAE_MONTO_MINIMO || subPaso.value !== 'becas') return false
+  const bruto = montoBrutoArancel()
+  const becas = montoBeneficiosArancel()
+  const saldo = Math.max(0, bruto - Math.min(becas, bruto))
+  return saldo > 0
+})
+
+/** Máximo CAE que puede aplicar hoy (asignado vs saldo tras becas). */
+const montoCaeMaximoAplicable = computed(() => {
+  const bruto = montoBrutoArancel()
+  const becas = montoBeneficiosArancel()
+  const saldo = Math.max(0, bruto - Math.min(becas, bruto))
+  return Math.min(montoCaeAprobado.value, saldo)
+})
+
+const etiquetaCtaMontoCae = computed(() =>
+  caeMontoConfirmado.value ? 'Volver a Revisar CAE' : 'Aprueba monto CAE',
+)
+
+function abrirModalMontoCae() {
+  if (!puedeElegirMontoCae.value) return
+  caeMontoDialogOpen.value = true
+}
+
+function onConfirmarMontoCae(monto: number) {
+  const clamped = clampMontoCaeSeleccionado(monto, montoCaeAprobado.value)
+  if (clamped == null) return
+  alumnoCtx.setMontoCaeSeleccionado(clamped, true)
+}
+
+/** Si falta simular CAE, abre el modal en vez de pagar. */
+function asegurarMontoCaeAntesDePagar(): boolean {
+  if (!puedeElegirMontoCae.value || caeMontoConfirmado.value) return true
+  caeMontoDialogOpen.value = true
+  return false
 }
 
 function montoCaeAplicadoArancel(): number {
@@ -1433,6 +1503,7 @@ async function precargarDeudaSiHayRut() {
 }
 
 async function abrirPagoMatricula() {
+  if (!asegurarMontoCaeAntesDePagar()) return
   abriendoPagoMatricula.value = true
   try {
     if (syncHoyChileDescuento()) return
@@ -1635,7 +1706,7 @@ function entradaBeneficiosGrabar(): {
           concepto: 'arancel',
           flujo: 'CAE',
           codben: '4',
-          descripcion: 'Crédito CAE',
+          descripcion: 'Arancel CAE',
           monto: caeMonto,
         }
       : null
@@ -1843,7 +1914,6 @@ function descuentosParaContrato(): MockDescuentoPagare[] {
   if (!/^\d+$/.test(peek)) return []
   const anio = anioNotas.value
   const vencimiento = anio != null ? `29/12/${anio}` : '—'
-  // Sin CODBEN en el CAE ni en el descuento de matrícula: el payload del pagaré no cambia.
   const lineas = lineasBeneficioPagare(entradaBeneficiosGrabar())
   return asignarDocumentosDescuento({
     peek,
@@ -2030,7 +2100,7 @@ function anterior() {
 }
 
 const estadoVerificacionCae = computed((): 'verificando' | 'pendiente' => {
-  if (verificandoCae.value || reintentandoCae.value) return 'verificando'
+  if (verificandoCae.value || reintentandoCae.value || cargandoBeneficiosCae.value) return 'verificando'
   return 'pendiente'
 })
 </script>
@@ -2057,6 +2127,7 @@ const estadoVerificacionCae = computed((): 'verificando' | 'pendiente' => {
       v-if="subPaso === 'verificacion-cae'"
       :estado="estadoVerificacionCae"
       :reintentando="reintentandoCae"
+      :cargando-beneficios="cargandoBeneficiosCae"
       :periodo-label="periodoActivoLabel"
       :nombre-alumno="nombreMostrado"
       :codcli="codcliMostrado"
@@ -2297,22 +2368,68 @@ const estadoVerificacionCae = computed((): 'verificando' | 'pendiente' => {
               </li>
               <li v-if="montoCaeAprobado > 0">
                 <div
-                  class="flex items-center gap-3 rounded-xl border border-sky-200 bg-sky-50/80 px-3 py-3"
+                  class="flex flex-col gap-2 rounded-xl px-3 py-3 transition-shadow duration-200 sm:flex-row sm:items-center sm:gap-3"
+                  :class="
+                    caeMontoConfirmado
+                      ? [
+                          'border border-emerald-200 bg-emerald-50/90',
+                          puedeElegirMontoCae
+                            ? 'cursor-pointer hover:border-emerald-300 hover:shadow-[0_0_0_3px_rgba(16,185,129,0.18)]'
+                            : '',
+                        ]
+                      : 'border border-sky-200 bg-sky-50/80'
+                  "
+                  :role="puedeElegirMontoCae && caeMontoConfirmado ? 'button' : undefined"
+                  :tabindex="puedeElegirMontoCae && caeMontoConfirmado ? 0 : undefined"
+                  :aria-label="
+                    caeMontoConfirmado ? 'Volver a Revisar CAE' : undefined
+                  "
+                  @click="caeMontoConfirmado ? abrirModalMontoCae() : undefined"
+                  @keydown.enter.prevent="caeMontoConfirmado ? abrirModalMontoCae() : undefined"
                 >
                   <span class="min-w-0 flex-1">
-                    <span class="block text-sm font-medium text-zinc-900">Crédito CAE</span>
+                    <span class="block text-sm font-medium text-zinc-900">Arancel CAE</span>
                     <span class="mt-0.5 block text-xs leading-5 text-zinc-600">
-                      Aprobado {{ fmt(montoCaeAprobado)
-                      }}{{
-                        montoCaeAplicadoArancel() < montoCaeAprobado
-                          ? ` · aplica ${fmt(montoCaeAplicadoArancel())} al saldo`
-                          : ''
-                      }}
+                      Asignado {{ fmt(montoCaeAprobado) }}
+                    </span>
+                    <span
+                      v-if="!caeMontoConfirmado"
+                      class="mt-1 block text-[11px] leading-snug text-zinc-500"
+                    >
+                      Si no lo revisas, se utilizará el monto completo aplicable
+                      ({{ fmt(montoCaeMaximoAplicable) }}).
+                    </span>
+                    <span
+                      v-else
+                      class="mt-1 block text-[11px] leading-snug text-emerald-800/80"
+                    >
+                      Puedes ver o ajustar cuánto aplica al arancel
                     </span>
                   </span>
-                  <span class="shrink-0 text-sm font-semibold tabular-nums text-sky-800">
-                    − {{ fmt(montoCaeAplicadoArancel()) }}
-                  </span>
+                  <div class="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
+                    <span
+                      v-if="caeMontoConfirmado"
+                      class="text-sm font-semibold tabular-nums text-emerald-700"
+                    >
+                      − {{ fmt(montoCaeAplicadoArancel()) }}
+                    </span>
+                    <Button
+                      v-if="puedeElegirMontoCae"
+                      type="button"
+                      :variant="caeMontoConfirmado ? 'outline' : 'default'"
+                      size="sm"
+                      class="cursor-pointer"
+                      :class="
+                        caeMontoConfirmado
+                          ? 'border-emerald-300 text-emerald-900 hover:bg-emerald-100'
+                          : 'bg-uniacc-orange hover:bg-uniacc-orange/90'
+                      "
+                      @click.stop="abrirModalMontoCae"
+                    >
+                      <Pencil v-if="caeMontoConfirmado" class="mr-1.5 size-3.5 shrink-0" aria-hidden="true" />
+                      {{ etiquetaCtaMontoCae }}
+                    </Button>
+                  </div>
                 </div>
               </li>
             </ul>
@@ -2439,7 +2556,7 @@ const estadoVerificacionCae = computed((): 'verificando' | 'pendiente' => {
             </CardHeader>
             <CardContent class="space-y-2 pt-4 text-sm md:pt-0">
               <div class="flex justify-between gap-2">
-                <span>Valor arancel</span>
+                <span>Valor Arancel uniacc</span>
                 <span class="tabular-nums">{{ fmt(montoBrutoArancel()) }}</span>
               </div>
               <div
@@ -2454,7 +2571,7 @@ const estadoVerificacionCae = computed((): 'verificando' | 'pendiente' => {
                 v-if="montoCaeAplicadoArancel() > 0"
                 class="flex justify-between gap-3 text-sky-800"
               >
-                <span class="min-w-0 truncate">Crédito CAE</span>
+                <span class="min-w-0 truncate">Monto CAE seleccionado</span>
                 <span class="shrink-0 tabular-nums">− {{ fmt(montoCaeAplicadoArancel()) }}</span>
               </div>
               <p
@@ -2570,6 +2687,15 @@ const estadoVerificacionCae = computed((): 'verificando' | 'pendiente' => {
         <Button variant="outline" type="button" @click="subPaso = 'becas'">Anterior</Button>
       </div>
     </template>
+
+    <CaeMontoSeleccionDialog
+      v-model:open="caeMontoDialogOpen"
+      :asignado="montoCaeAprobado"
+      :saldo-aplicable="resumenPrelacionArancel().saldoTrasBeca"
+      :es-cambio="caeMontoConfirmado"
+      :monto-previo="montoCaeSeleccionado"
+      @confirm="onConfirmarMontoCae"
+    />
 
     <AlertDialog v-model:open="deudaModalOpen">
       <AlertDialogContent>

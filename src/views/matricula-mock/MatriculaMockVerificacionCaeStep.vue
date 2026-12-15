@@ -11,6 +11,7 @@ import { VERIFICACION_CAE_UI } from '@/constants/verificacionCae'
 const props = defineProps<{
   estado: 'verificando' | 'pendiente'
   reintentando?: boolean
+  cargandoBeneficios?: boolean
   periodoLabel?: string | null
   nombreAlumno?: string
   codcli?: string
@@ -23,8 +24,14 @@ const emit = defineEmits<{
 
 const ui = VERIFICACION_CAE_UI
 
-const badgeEstado = computed(() =>
-  props.estado === 'verificando' || props.reintentando ? ui.badgeVerificando : ui.badgeEnEspera,
+const badgeEstado = computed(() => {
+  if (props.cargandoBeneficios) return ui.badgeCargandoBeneficios
+  if (props.estado === 'verificando' || props.reintentando) return ui.badgeVerificando
+  return ui.badgeEnEspera
+})
+
+const mensajeCarga = computed(() =>
+  props.cargandoBeneficios ? ui.cargandoBeneficiosDescripcion : ui.verificandoDescripcion,
 )
 
 const periodoDisplay = computed(() => props.periodoLabel?.trim() || '—')
@@ -44,11 +51,13 @@ const codcliDisplay = computed(() => props.codcli?.trim() || '—')
 
     <CardContent class="space-y-6">
       <div
-        v-if="estado === 'verificando' || reintentando"
+        v-if="estado === 'verificando' || reintentando || cargandoBeneficios"
         class="flex items-center gap-3 rounded-lg border border-zinc-200 bg-zinc-50/80 p-4 text-sm text-muted-foreground"
+        role="status"
+        aria-live="polite"
       >
         <Loader2 class="h-5 w-5 shrink-0 animate-spin text-uniacc-orange" aria-hidden="true" />
-        <span>{{ ui.verificandoDescripcion }}</span>
+        <span>{{ mensajeCarga }}</span>
       </div>
 
       <Transition
@@ -56,7 +65,7 @@ const codcliDisplay = computed(() => props.codcli?.trim() || '—')
         enter-from-class="opacity-0 -translate-y-1"
         enter-to-class="opacity-100 translate-y-0"
       >
-        <div v-if="estado === 'pendiente' && !reintentando" class="space-y-6">
+        <div v-if="estado === 'pendiente' && !reintentando && !cargandoBeneficios" class="space-y-6">
           <Alert
             variant="default"
             class="border-uniacc-orange/40 bg-uniacc-orange/10 text-zinc-900 shadow-sm ring-1 ring-uniacc-orange/15 dark:border-uniacc-orange/45 dark:bg-uniacc-orange/15 dark:text-zinc-50 dark:ring-uniacc-orange/25 [&>svg]:text-uniacc-orange"

@@ -18,12 +18,19 @@ export function prelacionArancelCae(input: {
   arancelBruto: number
   montoBecasInternas: number
   montoCaeAprobado: number
+  /** Si viene, se usa como techo de CAE (ya validado en UI ≤ asignado). */
+  montoCaeSeleccionado?: number | null
 }): PrelacionArancelCae {
   const bruto = enteroNoNegativo(input.arancelBruto)
   const becas = Math.min(enteroNoNegativo(input.montoBecasInternas), bruto)
   const saldoTrasBeca = Math.max(0, bruto - becas)
   const caeAprobado = enteroNoNegativo(input.montoCaeAprobado)
-  const caeAplicado = Math.min(caeAprobado, saldoTrasBeca)
+  const seleccionadoRaw = input.montoCaeSeleccionado
+  const seleccionado =
+    seleccionadoRaw == null || !Number.isFinite(seleccionadoRaw)
+      ? caeAprobado
+      : Math.min(enteroNoNegativo(seleccionadoRaw), caeAprobado)
+  const caeAplicado = Math.min(seleccionado, saldoTrasBeca)
   return {
     saldoTrasBeca,
     caeAplicado,
