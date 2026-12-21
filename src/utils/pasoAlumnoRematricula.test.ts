@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   accionAlElegirPasoHome,
   accionAlPulsarPaso,
+  apoderadoImpideSalirDeDatos,
   type AvanceHomeAlumnoInput,
   ctaAvanceHome,
   NOMBRES_PASO_ALUMNO,
@@ -11,6 +12,23 @@ import {
   rutaSiEnvioFirmaBloquea,
   textoAvisoPasoCerrado,
 } from '@/utils/pasoAlumnoRematricula'
+
+describe('apoderadoImpideSalirDeDatos', () => {
+  it('frena si el apoderado sigue bloqueado y la encuesta no existe', () => {
+    expect(
+      apoderadoImpideSalirDeDatos({ apoderadoBloqueo: true, discapacidad: null }),
+    ).toBe(true)
+  })
+
+  it('no frena si la encuesta ya se omitió, aunque quede el bloqueo viejo', () => {
+    expect(
+      apoderadoImpideSalirDeDatos({
+        apoderadoBloqueo: true,
+        discapacidad: { contesta: false, tipo: null, afirmaciones: [] },
+      }),
+    ).toBe(false)
+  })
+})
 
 describe('rutaSiEnvioFirmaBloquea', () => {
   it('no redirige antes de enviar', () => {

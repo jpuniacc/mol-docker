@@ -7,6 +7,17 @@ export const PASOS_ALUMNO_REMATRICULA = [
   'matricula-alumno-resumen',
 ] as const
 
+/**
+ * El bloqueo de apoderado solo frena antes de la encuesta.
+ * Si ya se respondió o se omitió, el flag viejo del borrador no puede devolver a datos.
+ */
+export function apoderadoImpideSalirDeDatos(input: {
+  apoderadoBloqueo: boolean
+  discapacidad: unknown
+}): boolean {
+  return input.apoderadoBloqueo && input.discapacidad == null
+}
+
 export function indicePasoAlumno(name: string | symbol | null | undefined): number {
   if (typeof name !== 'string') return 0
   const indice = PASOS_ALUMNO_REMATRICULA.indexOf(

@@ -154,6 +154,7 @@ async function omitir() {
     alumnoCtx.setDiscapacidad({ contesta: false, tipo: null, afirmaciones: [] })
     alumnoCtx.limpiarApoderadoBloqueoPorNoAplica()
     alumnoCtx.marcarPasoAlcanzado(2)
+    await alumnoCtx.flushBorrador()
     await router.push({ name: 'matricula-alumno-forma-pago' })
   } finally {
     guardando.value = false
@@ -189,6 +190,7 @@ async function guardar() {
     alumnoCtx.setDiscapacidad(respuesta)
     alumnoCtx.limpiarApoderadoBloqueoPorNoAplica()
     alumnoCtx.marcarPasoAlcanzado(2)
+    await alumnoCtx.flushBorrador()
     toast.success('Encuesta guardada correctamente.')
     const rut = pickCampoAlumno(fuente.rutMostrado.value)
     const codcliErp = rut ? codcliMtClientDesdeRut(rut) : ''

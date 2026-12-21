@@ -19,6 +19,7 @@ import { usePeriodoActivoStore } from '@/stores/periodoActivo'
 import { useProximamenteStore } from '@/stores/proximamente'
 import { useContactoOtpConfigStore } from '@/stores/contactoOtpConfig'
 import {
+  apoderadoImpideSalirDeDatos,
   indicePasoAlumno,
   PASOS_ALUMNO_REMATRICULA,
   pasoMaximoAlumno,
@@ -710,7 +711,13 @@ router.beforeEach(async (to, from) => {
     if (!mockCtx.tieneAlumnoSeleccionado) {
       return { name: MOCK_SELECCION_ROUTE, replace: true }
     }
-    if (mockCtx.apoderadoBloqueo && to.name !== MOCK_DATOS_ROUTE) {
+    if (mockCtx.discapacidad != null) {
+      mockCtx.limpiarApoderadoBloqueoPorNoAplica()
+    }
+    if (
+      apoderadoImpideSalirDeDatos(mockCtx) &&
+      to.name !== MOCK_DATOS_ROUTE
+    ) {
       return { name: MOCK_DATOS_ROUTE, replace: true }
     }
     if (
@@ -755,8 +762,11 @@ router.beforeEach(async (to, from) => {
     if (firmaBloqueada) {
       return { name: firmaBloqueada, replace: true }
     }
+    if (alumnoCtx.discapacidad != null) {
+      alumnoCtx.limpiarApoderadoBloqueoPorNoAplica()
+    }
     if (
-      alumnoCtx.apoderadoBloqueo &&
+      apoderadoImpideSalirDeDatos(alumnoCtx) &&
       to.name !== ALUMNO_DATOS_ROUTE &&
       to.name !== 'matricula-alumno-webpay-retorno'
     ) {
