@@ -310,7 +310,16 @@ def build_rows(
             "periodo_matricula": PERIODO_MAT,
             "ultima_situacion": str(x.get("tipositu") or estado_real),
             "periodo_rematricula": PERIODO_REMAT,
-            "categoria_alumno": 1 if (x.get("categoria") or "").upper() == "ANTIGUO" else None,
+            # ERP exige categoría; planilla suele venir vacía en reintegros → default 1 (ANTIGUO).
+            "categoria_alumno": (
+                1
+                if (x.get("categoria") or "").strip().upper() in ("", "ANTIGUO")
+                else (
+                    int(str(x.get("categoria")).strip())
+                    if str(x.get("categoria") or "").strip().isdigit()
+                    else 1
+                )
+            ),
             "jornada_carrera": jornada,
             "es_responsable_financiero": es_rf,
             "telefono_apoder": tel if es_rf == "S" else None,
