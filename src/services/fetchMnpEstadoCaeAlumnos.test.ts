@@ -35,7 +35,18 @@ describe('montoCaeDesdeFila', () => {
     expect(montoCaeDesdeFila({ monto_cae_aprobado: null, monto_apr: null, monto: 50 })).toBe(50)
   })
 
+  it('salta monto_apr en 0 y usa monto (caso POSBEN CAE)', () => {
+    expect(
+      montoCaeDesdeFila({
+        monto_cae_aprobado: null,
+        monto_apr: 0,
+        monto: 3_145_000,
+      }),
+    ).toBe(3_145_000)
+  })
+
   it('retorna 0 si no hay monto usable', () => {
     expect(montoCaeDesdeFila({ monto_cae_aprobado: null, monto_apr: null, monto: null })).toBe(0)
+    expect(montoCaeDesdeFila({ monto_cae_aprobado: 0, monto_apr: 0, monto: 0 })).toBe(0)
   })
 })

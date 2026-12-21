@@ -22,8 +22,12 @@ export function montoCaeDesdeFila(row: {
   monto_apr?: number | string | null
   monto?: number | string | null
 }): number {
-  const monto = Number(row.monto_cae_aprobado ?? row.monto_apr ?? row.monto ?? 0)
-  return Number.isFinite(monto) && monto > 0 ? Math.round(monto) : 0
+  // POSBEN CAE suele traer MONTO_APR=0 y el asignado en MONTO; `??` no salta el 0.
+  for (const raw of [row.monto_cae_aprobado, row.monto_apr, row.monto]) {
+    const n = Number(raw)
+    if (Number.isFinite(n) && n > 0) return Math.round(n)
+  }
+  return 0
 }
 
 export function fmtMontoClp(n: number | null | undefined): string {
