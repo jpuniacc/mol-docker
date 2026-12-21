@@ -15,7 +15,10 @@ export type ParcheRetencionWebpay = {
   webpayMatriculaEstado?: 'autorizada'
   medioArancel?: 'webpay'
   webpayArancelEstado?: 'autorizada'
-  firmaCompletada?: true
+  /** true/false: el servidor manda sobre cierre de firma (no solo latch a true). */
+  firmaCompletada?: boolean
+  /** Si el servidor no confirma firma, también baja el flag de envío. */
+  envioFirmaIniciado?: false
   /** Baja medio/estado Webpay de arancel no confirmado por servidor (no toca pagaré). */
   limpiarArancelWebpay?: true
 }
@@ -35,8 +38,9 @@ export function parcheDesdeWebpayAutorizadas(
   } else {
     out.limpiarArancelWebpay = true
   }
-  if (estado.firmaCompletadaServidor) {
-    out.firmaCompletada = true
+  out.firmaCompletada = estado.firmaCompletadaServidor === true
+  if (!out.firmaCompletada) {
+    out.envioFirmaIniciado = false
   }
   return out
 }
@@ -60,7 +64,7 @@ export function aplicarParcheRetencionASenales(
     webpayMatriculaEstado: p.webpayMatriculaEstado ?? actual.webpayMatriculaEstado,
     medioArancel,
     webpayArancelEstado,
-    firmaCompletada: p.firmaCompletada === true ? true : actual.firmaCompletada,
+    firmaCompletada: p.firmaCompletada === true,
   }
 }
 

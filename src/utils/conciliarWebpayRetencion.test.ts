@@ -17,6 +17,8 @@ describe('parcheDesdeWebpayAutorizadas', () => {
       medioMatricula: 'webpay',
       webpayMatriculaEstado: 'autorizada',
       limpiarArancelWebpay: true,
+      firmaCompletada: false,
+      envioFirmaIniciado: false,
     })
   })
 
@@ -34,6 +36,26 @@ describe('parcheDesdeWebpayAutorizadas', () => {
       webpayArancelEstado: 'autorizada',
       firmaCompletada: true,
     })
+  })
+
+  it('apaga firma local cuando el servidor ya no la confirma', () => {
+    const limpio = aplicarParcheRetencionASenales(
+      {
+        medioMatricula: 'webpay',
+        medioArancel: 'pagare',
+        webpayMatriculaEstado: 'autorizada',
+        webpayArancelEstado: null,
+        pagoMatricula: { cuotas: 10 },
+        firmaCompletada: true,
+        arancelPorPagar: 1_000_000,
+      },
+      {
+        matriculaAutorizada: true,
+        arancelAutorizado: false,
+        firmaCompletadaServidor: false,
+      },
+    )
+    expect(limpio.firmaCompletada).toBe(false)
   })
 })
 
