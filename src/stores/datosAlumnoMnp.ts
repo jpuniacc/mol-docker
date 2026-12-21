@@ -9,6 +9,7 @@ import {
 import { estadoCarteraOficial } from '@/services/carteraOficialApi'
 import { supabase } from '@/services/supabaseClient'
 import type { MnpDatosAlumnosRow } from '@/types/supabase'
+import { preferirFilasConPlanRematricula } from '@/utils/preferirFilasConPlanRematricula'
 
 /** Parte local del usuario → correo institucional (minúsculas, alineado al ETL). */
 export function emailInstitucionalDesdeUsername(username: string): string {
@@ -54,6 +55,29 @@ export const useDatosAlumnoMnpStore = defineStore('datosAlumnoMnp', {
       const estado = await estadoCarteraOficial(rut)
       this.excluidoMol = estado.excluidoMol
       this.fueraCarteraOficial = fueraCarteraDesdeEstado(estado)
+    },
+
+    /**
+     * Si el RUT tiene varias carreras en MNP, deja las que ya tienen
+     * fila en consolidado de rematrícula (evita reintegro Guiones → Videojuegos).
+     */
+    async filtrarFilasConPlanRematricula(
+      filas: MnpDatosAlumnosRow[],
+    ): Promise<MnpDatosAlumnosRow[]> {
+      if (filas.length <= 1) return filas
+      const codclis = [
+        ...new Set(filas.map((f) => (f.codcli ?? '').trim()).filter((c) => c.length > 0)),
+      ]
+      if (codclis.length === 0) return filas
+      const { data, error } = await supabase
+        .from('mnp_mv_plan_pagos_consolidado')
+        .select('codcli')
+        .in('codcli', codclis)
+      if (error || !data?.length) return filas
+      return preferirFilasConPlanRematricula(
+        filas,
+        data.map((r) => String((r as { codcli?: string }).codcli ?? '')),
+      )
     },
 
     /**
@@ -112,7 +136,7 @@ export const useDatosAlumnoMnpStore = defineStore('datosAlumnoMnp', {
             }
             this.accesoBloqueadoNoVigente = false
             this.accesoBloqueadoArancelDiferenciado = false
-            this.filas = sinArancelDiferenciado
+            this.filas = await this.filtrarFilasConPlanRematricula(sinArancelDiferenciado)
             this.excluidoMol = cartera.excluidoMol
             this.fueraCarteraOficial = fueraCarteraDesdeEstado(cartera)
             return
@@ -130,7 +154,7 @@ export const useDatosAlumnoMnpStore = defineStore('datosAlumnoMnp', {
         }
         this.accesoBloqueadoNoVigente = false
         this.accesoBloqueadoArancelDiferenciado = false
-        this.filas = sinArancelDiferenciado
+        this.filas = await this.filtrarFilasConPlanRematricula(sinArancelDiferenciado)
         if (this.filas.length > 0) {
           await this.verificarCarteraOficial()
         } else {
