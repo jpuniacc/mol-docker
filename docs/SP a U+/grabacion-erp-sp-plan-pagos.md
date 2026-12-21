@@ -27,7 +27,7 @@ Otras referencias: [`plan-pagos-correlativos.md`](../plan-pagos-correlativos.md)
 | Varios alumnos a la vez | Cada uno tiene su transacción. No va un lote de alumnos en la misma llamada, ni una llamada por cada fila. |
 | El peek de la pantalla | Se reserva al generar el plan: un `EXEC` de `CORRPAGNUM` por cada header. Esos folios son los de la pantalla, los del contrato y los que el SP inserta. |
 | Orden de los folios | Como el [caso 2](casuisticas-cartera-posben.md#caso-2-matrícula-cubierta-al-100) y el [caso 9](casuisticas-cartera-posben.md#caso-9-referencia-del-orden-de-folios). Primero el pagaré del saldo. Después los descuentos. Si un descuento cubre el 100 % de la matrícula, ese pagaré no se pide. |
-| El beneficio | Upsert en `MT_POSBEN`: estado 4, `APROBADO` S, `num_operacion`, `FECASIG` y el monto aplicado. Una fila por cada `CODBEN`. Si ya existe la misma clave (incluido estado 4 preasignado), se actualiza; si no, se inserta. Si el plan no trae beneficios, no escribe nada. |
+| El beneficio | Upsert en `MT_POSBEN`: estado 4, `APROBADO` S, `num_operacion`, `FECASIG` y el monto aplicado. Una fila por cada `CODBEN` del alumno, carrera y periodo. Si ya existe (cualquier `ORDEN`, incluido estado 4 preasignado), se actualiza; si no, se inserta. Si el plan no trae beneficios, no escribe nada. |
 
 Hoy el botón de generar plan solo lee `Valor + 1` y el navegador suma el resto. Con la decisión de arriba, ese clic pasa a reservar cada folio.
 
@@ -74,7 +74,7 @@ Nombre propuesto: `sp_mol_grabar_plan_pagos`. Una llamada por alumno.
 2. Abre la transacción.
 3. Pide `CORRELATIVO` (el `num_operacion`) y dos `SECUENCIA` (boleta de matrícula y boleta de arancel).
 4. Inserta `MT_DOCITEM`, las boletas 41, los `MT_CTAPAG`, las cuotas y los `MT_CTADEP`. Las cuotas cuelgan del header: `90121320816` → `9012132081601` … `10`. No piden otro número.
-5. Upsert de cada beneficio del plan en `MT_POSBEN` (estado 4, `num_operacion` recién pedido). Misma clave preexistente (p. ej. estado 4 de Finance) se realinea al grabar; no se rechaza con 50006. Ver [cómo se marca el beneficio](casuisticas-cartera-posben.md#cómo-se-marca-el-beneficio).
+5. Upsert de cada beneficio del plan en `MT_POSBEN` (estado 4, `num_operacion` recién pedido). Si ya existe el mismo `CODBEN` del alumno, carrera y periodo, se actualiza aunque el `ORDEN` no sea 1. No se rechaza con 50006. Ver [cómo se marca el beneficio](casuisticas-cartera-posben.md#cómo-se-marca-el-beneficio).
 6. Commit. Si algo falla, rollback y el error vuelve al API. MOL no marca la matrícula como grabada.
 7. Si el commit salió bien, `SP_MOL_ACTUALIZA_MATRICULA_FIRMADA` con el código académico. Un error ahí no revierte el plan.
 

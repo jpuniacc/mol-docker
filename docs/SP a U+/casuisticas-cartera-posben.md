@@ -14,9 +14,12 @@ Los folios de estos casos son los que escribió caja. No siempre salen seguidos,
 
 ## Cómo se marca el beneficio
 
-La fila ya existe antes de matricular. Al confirmar se actualiza esa fila. No se inserta otra con la misma clave.
+La fila ya existe antes de matricular. Al confirmar se actualiza esa fila. No se inserta otra con el mismo `CODBEN`.
+Si Finance preasignó estado 4 del mismo `CODBEN`, el grabado de MOL realinea montos y `num_operacion` (upsert; no se rechaza).
+El `ORDEN` de U+ se conserva: CAE puede venir en 5 y el dto. de diciembre en 2. El grabado no exige `ORDEN = 1`.
 
-Clave: `CODBEN` + `ORDEN` + `CODCLI` + `CODCARR` + `ANO` + `PERIODO`.
+Clave de grabado: `CODBEN` + `CODCLI` + `CODCARR` + `ANO` + `PERIODO`.
+La PK de la tabla sigue incluyendo `ORDEN`.
 
 | Campo | Valor al usarlo en la matrícula |
 | --- | --- |

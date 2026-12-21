@@ -4,9 +4,9 @@
 -- CORRCONTRATO se reserva en esta transacción. Si el grabado falla, el número vuelve atrás.
 -- Los CORRPAGNUM entran reservados. Este SP pide el número de operación y las dos boletas.
 -- Upsert de MT_POSBEN en estado 4 (asignado) por cada beneficio que llega en @beneficios.
--- Si ya existe la misma clave (CODBEN/ORDEN/CODCLI/CODCARR/ANO/PERIODO), se actualiza
--- (incluido estado 4 preasignado): montos, num_operacion y estado 4. MOL manda al grabar.
--- Si no existe, se inserta.
+-- Si ya existe el mismo CODBEN para CODCLI/CODCARR/ANO/PERIODO, se actualiza
+-- aunque el ORDEN no sea 1 (incluido estado 4 preasignado): montos, num_operacion y estado 4.
+-- MOL manda al grabar. Si no existe, se inserta con ORDEN 1.
 -- El cargo (DOCITEM y boleta 41) es el bruto: pagaré más beneficios de ese concepto.
 -- Cada beneficio además es un pago (MT_CTAPAG con la forma de pago del beneficio
 -- y MT_CTADEP contra esa boleta). El pagaré tipo 5 queda por el saldo.
@@ -348,10 +348,11 @@ BEGIN
         CLOSE cur;
         DEALLOCATE cur;
 
+        -- 20261221: upsert por CODBEN del alumno/carrera/periodo; no exigir ORDEN=1.
+        -- U+ deja CAE en ORDEN 5 y dto. diciembre en ORDEN 2; si el MERGE pide ORDEN 1, inserta otra fila.
         MERGE dbo.MT_POSBEN AS p
         USING @beneficios AS b
             ON p.CODBEN = b.codben
-           AND p.ORDEN = 1
            AND p.CODCLI = @codcli
            AND p.CODCARR = @codcarr
            AND p.ANO = @ano
