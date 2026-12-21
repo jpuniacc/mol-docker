@@ -60,12 +60,28 @@ Arancel neto a pagar  (matrícula queda plena, salvo excepciones)
 ### 2.1 Estatales (`ESTATAL`)
 
 - Se aplican **primero**, en el orden del detalle, cada una **sobre el saldo**.
-- Incluyen becas MINEDUC (BJGM, BEA, BHP, BAR, etc.).
-- El **Complemento MINEDUC** interno se calcula sobre el saldo **después** de la beca ministerial.
+- Son becas **externas / ministeriales** (MINEDUC u otros organismos). Validación y renovación **fuera de MOL**.
+- Catálogo CODBEN confirmado (DVU, 2026-12-15) — **todas suman en cascada Art. 8**:
+
+
+| CODBEN | Beneficio                                      |
+| -----: | ---------------------------------------------- |
+|      6 | Beca Excelencia Académica                      |
+|      8 | Beca Hijo de Profesional de la Educación       |
+|      9 | Beca Juan Gómez Millas                         |
+|     10 | Beca Juan Gómez Millas Extranjero              |
+|     12 | Beca de Articulación                           |
+|     13 | Beca Traspaso Valech                           |
+|     93 | Beca Juan Gómez Millas Discapacidad            |
+
+
+**No es estatal:** **1748 Beca Complementaria Becas MINEDUC** (= Complemento MINEDUC del reglamento). Es **interna UNIACC** (`MOL_DVU`): 20 % sobre el saldo **después** de la(s) ministerial(es); exige haber obtenido beca ministerial; renovación ligada a esa beca (Art. 16 N°1 / Art. 17 e). Fuente de flujo: `cod_beneficios_flujos_2027-01.csv`.
 
 
 
 ### 2.2 Interna (`MOL_DVU`)
+
+Incluye, entre otras, Talento, Apoyo Regional, Mérito, **1748 Complementaria MINEDUC**, y **1756 Apoyo UNIACC Renovable**.
 
 Por defecto las internas **no se acumulan** (Art. 9). En MOL la selección es:
 
