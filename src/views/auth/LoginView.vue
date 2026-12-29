@@ -39,6 +39,7 @@ import {
   TYC_RECHAZO_MODAL_TITULO,
 } from '@/constants/terminosCondicionesMol'
 import { runLoginFlow } from '@/services/auth'
+import { MSG_SESION_EXPIRADA, reiniciarEstadoSesionAlumno, tomarAvisoSesionExpirada } from '@/composables/useAlumnoSession'
 import { useAuthStore } from '@/stores/auth'
 import { useDatosAlumnoMnpStore } from '@/stores/datosAlumnoMnp'
 import { usePeriodoActivoStore } from '@/stores/periodoActivo'
@@ -70,6 +71,10 @@ function abrirTyCRechazado() {
 }
 
 function abrirAvisosDeBloqueo() {
+  if (tomarAvisoSesionExpirada()) {
+    toast.warning(MSG_SESION_EXPIRADA)
+    return
+  }
   if (route.query.tycRechazado === '1') {
     abrirTyCRechazado()
     return
@@ -140,6 +145,7 @@ async function onSubmit() {
       mostrarFalloIngreso(result.message)
       return
     }
+    reiniciarEstadoSesionAlumno()
     await auth.loginFromFlow(result, typeof window !== 'undefined' ? window.location.href : null)
     const alumnoMnp = useDatosAlumnoMnpStore()
     await alumnoMnp.fetchSiSinMvUsuario(result.localPart, Boolean(result.mvUsuario))

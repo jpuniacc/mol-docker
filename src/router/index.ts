@@ -11,6 +11,8 @@ import {
   routeNameAllowedByMenu,
 } from '@/views/dashboard/layout/buildDashboardMenu'
 import { useAuthStore } from '@/stores/auth'
+import { consultarMatriculaCarteraCanalBo } from '@/services/matriculaCarteraCanalApi'
+import { guardarAvisoMatriculaBackoffice } from '@/constants/carteraOficial'
 import { useDashboardMenuStore } from '@/stores/dashboardMenu'
 import { useDatosAlumnoMnpStore } from '@/stores/datosAlumnoMnp'
 import { useMatriculaAlumnoContextStore } from '@/stores/matriculaAlumnoContext'
@@ -642,6 +644,53 @@ router.beforeEach(async (to, from) => {
     const p = auth.perfil?.codigo_perfil_usuario
     if (p == null || !perfilesRequeridos.includes(p)) {
       return { name: 'dashboard-home', replace: true }
+    }
+  }
+
+  if (
+    needsAuth &&
+    auth.isAuthenticated &&
+    auth.authSource === 'pixarron' &&
+    !datosMnp.loading &&
+    datosMnp.cantidadRegistros === 0 &&
+    datosMnp.error
+  ) {
+    try {
+      await datosMnp.fetchSiSinMvUsuario(auth.username, false)
+    } catch {
+      datosMnp.error = MSG_ACCESO_MNP_VERIFICACION_FALLIDA
+    }
+    if (!auth.isAuthenticated) return { name: 'login' }
+    if (datosMnp.error) {
+      // No permitir el acceso sin verificar, pero conservar la sesión para reintentar.
+      return false
+    }
+    if (datosMnp.filas.length > 0) {
+      if (
+        datosMnp.excluidoMol ||
+        datosMnp.accesoBloqueadoNoVigente ||
+        datosMnp.accesoBloqueadoArancelDiferenciado
+      ) {
+        auth.logout()
+        return { name: 'login', query: { redirect: to.fullPath } }
+      }
+      const periodo = usePeriodoActivoStore()
+      const rut = datosMnp.filas[0]?.rut_alumno ?? null
+      if (periodo.anio != null && periodo.semestre != null && rut) {
+        try {
+          const bo = await consultarMatriculaCarteraCanalBo(rut, periodo.anio, periodo.semestre)
+          if (bo.bloqueado) {
+            guardarAvisoMatriculaBackoffice()
+            auth.logout()
+            return { name: 'login', query: { redirect: to.fullPath } }
+          }
+          if (bo.error) throw new Error(bo.error)
+        } catch {
+          datosMnp.filas = []
+          datosMnp.error = MSG_ACCESO_MNP_VERIFICACION_FALLIDA
+          return false
+        }
+      }
     }
   }
 

@@ -60,3 +60,38 @@ export function cerrarLogSesionBeacon(sessionId: string): void {
     /* fire-and-forget */
   })
 }
+
+export function restaurarAuditoriaTrasRecarga(sessionId: string | null): void {
+  if (!sessionId || typeof window === 'undefined') return
+  try {
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+    if (!nav || (nav.type !== 'reload' && nav.type !== 'back_forward')) return
+  } catch {
+    return
+  }
+
+  const restaurar = () => {
+    try {
+      const raw = sessionStorage.getItem('rematricula-auth-session')
+      if (!raw || (JSON.parse(raw) as { sessionLogId?: string }).sessionLogId !== sessionId) return
+    } catch {
+      return
+    }
+    void fetch('/api/auth/reabrir-auditoria', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionId,
+        origin: Number(import.meta.env.VITE_AUTH_ORIGIN) || 1,
+        ambiente: Number(import.meta.env.VITE_AUTH_AMBIENTE) || 1,
+      }),
+    }).catch(() => {
+      /* La auditoría no afecta la sesión autenticada. */
+    })
+  }
+
+  restaurar()
+  // El beacon de la página anterior puede llegar después del primer intento.
+  window.setTimeout(restaurar, 1500)
+}

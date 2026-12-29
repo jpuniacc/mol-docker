@@ -12,7 +12,7 @@ import {
   registrarIntentoNoVigente,
   registrarIntentoSubdere,
 } from '@/services/accesoNoVigenteApi'
-import type { LoginSuccess } from '@/services/auth'
+import { logoutSesionApi, type LoginSuccess } from '@/services/auth'
 import { consultarMatriculaCarteraCanalBo } from '@/services/matriculaCarteraCanalApi'
 import { supabase } from '@/services/supabaseClient'
 import { cerrarLogSesion, iniciarLogSesion } from '@/services/sessionLog'
@@ -46,6 +46,8 @@ type StoredSession = {
   tipoPixarron: string | null
   authSource: 'mv_ldap' | 'pixarron' | null
   sessionLogId: string | null
+  jwtExpiresAt?: number | null
+  jwtMaxExpiresAt?: number | null
 }
 
 function parseCodigoGrupo(raw: unknown): number | null {
@@ -100,6 +102,8 @@ export const useAuthStore = defineStore('auth', {
     nombre_usuario: null as string | null,
     apellido_usuario: null as string | null,
     sessionLogId: null as string | null,
+    jwtExpiresAt: null as number | null,
+    jwtMaxExpiresAt: null as number | null,
   }),
   getters: {
     isAuthenticated: (s) => s.username !== null && s.username !== '',
@@ -124,6 +128,8 @@ export const useAuthStore = defineStore('auth', {
     },
     /** Grupo TI (`mv_usuario.codigo_grupo === 3`), único que edita el mantenedor de menú. */
     esGrupoTI: (s) => s.perfil?.codigo_grupo === 3,
+    esAlumno: (s) => s.username !== null && s.username !== '' && s.authSource === 'pixarron',
+    esFuncionario: (s) => s.username !== null && s.username !== '' && s.authSource === 'mv_ldap',
   },
   actions: {
     /** Persiste el estado actual de sesión (misma forma que tras login). */
@@ -138,6 +144,8 @@ export const useAuthStore = defineStore('auth', {
         tipoPixarron: this.tipoPixarron,
         authSource: this.authSource,
         sessionLogId: this.sessionLogId,
+        jwtExpiresAt: this.jwtExpiresAt,
+        jwtMaxExpiresAt: this.jwtMaxExpiresAt,
       }
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload))
     },
@@ -170,6 +178,7 @@ export const useAuthStore = defineStore('auth', {
     },
 
     async hydrateFromStorage() {
+      let restaurada = false
       try {
         const raw = sessionStorage.getItem(STORAGE_KEY)
         if (!raw) return
@@ -206,11 +215,25 @@ export const useAuthStore = defineStore('auth', {
             : null
         this.sessionLogId =
           typeof parsed.sessionLogId === 'string' ? parsed.sessionLogId : null
+        this.jwtExpiresAt =
+          typeof parsed.jwtExpiresAt === 'number' && Number.isFinite(parsed.jwtExpiresAt)
+            ? parsed.jwtExpiresAt
+            : null
+        this.jwtMaxExpiresAt =
+          typeof parsed.jwtMaxExpiresAt === 'number' && Number.isFinite(parsed.jwtMaxExpiresAt)
+            ? parsed.jwtMaxExpiresAt
+            : null
         this.mvUsuario = null
+        restaurada = this.isAuthenticated
 
         const datosMnp = useDatosAlumnoMnpStore()
         if (this.authSource === 'pixarron' && this.username) {
           await datosMnp.fetchSiSinMvUsuario(this.username, false)
+          if (datosMnp.error) {
+            // Conservar la sesión ante una falla temporal. El router vuelve a verificar
+            // los datos antes de permitir el acceso.
+            return
+          }
           if (datosMnp.excluidoMol) {
             await registrarIntentoSubdere([...datosMnp.filas])
             guardarAvisoSubdere()
@@ -255,6 +278,16 @@ export const useAuthStore = defineStore('auth', {
           await useContactoOtpConfigStore().ensureLoaded(true)
         }
       } catch {
+        if (restaurada) {
+          // Una consulta fallida durante la recarga no debe cerrar la sesión.
+          if (this.esAlumno) {
+            const datosMnp = useDatosAlumnoMnpStore()
+            if (datosMnp.filas.length === 0 && !datosMnp.error) {
+              datosMnp.error = 'No se pudieron cargar los datos del alumno.'
+            }
+          }
+          return
+        }
         sessionStorage.removeItem(STORAGE_KEY)
         this.logout()
       }
@@ -270,6 +303,8 @@ export const useAuthStore = defineStore('auth', {
       this.perfil = perfilFromMvUsuario(this.mvUsuario)
       this.nombre_usuario = result.mvUsuario?.nombre_usuario ?? null
       this.apellido_usuario = result.mvUsuario?.apellido_usuario ?? null
+      this.jwtExpiresAt = typeof result.expiresAt === 'number' ? result.expiresAt : null
+      this.jwtMaxExpiresAt = typeof result.maxExpiresAt === 'number' ? result.maxExpiresAt : null
 
       const mvId =
         typeof result.mvUsuario?.id === 'string' && result.mvUsuario.id.length > 0
@@ -292,10 +327,25 @@ export const useAuthStore = defineStore('auth', {
       ])
     },
 
-    logout() {
+    actualizarTiemposJwt(expiresAt: number, maxExpiresAt: number, perfil?: number, grupo?: number) {
+      this.jwtExpiresAt = expiresAt
+      this.jwtMaxExpiresAt = maxExpiresAt
+      if (this.authSource === 'mv_ldap' && typeof perfil === 'number' && typeof grupo === 'number') {
+        if (this.perfil) {
+          this.perfil = { ...this.perfil, codigo_perfil_usuario: perfil, codigo_grupo: grupo }
+        }
+        if (this.mvUsuario) {
+          this.mvUsuario = { ...this.mvUsuario, codigo_perfil_usuario: perfil, codigo_grupo: grupo }
+        }
+      }
+      this.persistToSessionStorage()
+    },
+
+    logout(motivo: 'logout' | 'timeout' = 'logout') {
       const sessionId = this.sessionLogId
+      logoutSesionApi(sessionId, motivo)
       if (sessionId) {
-        void cerrarLogSesion(sessionId, 'logout')
+        void cerrarLogSesion(sessionId, motivo)
       }
       this.username = null
       this.email = null
@@ -306,7 +356,14 @@ export const useAuthStore = defineStore('auth', {
       this.nombre_usuario = null
       this.apellido_usuario = null
       this.sessionLogId = null
+      this.jwtExpiresAt = null
+      this.jwtMaxExpiresAt = null
       sessionStorage.removeItem(STORAGE_KEY)
+      try {
+        sessionStorage.removeItem('rematricula-jwt-actividad')
+      } catch {
+        /* ignore */
+      }
       useDatosAlumnoMnpStore().reset()
       useDashboardMenuStore().clear()
       useContactoOtpConfigStore().reset()
