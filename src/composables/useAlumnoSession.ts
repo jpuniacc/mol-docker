@@ -1,6 +1,6 @@
 import { computed, onUnmounted, ref } from 'vue'
 import router from '@/router'
-import { renovarSesion } from '@/services/auth'
+import { renovarSesion, tiemposJwtEnRelojLocal } from '@/services/auth'
 import { useAuthStore } from '@/stores/auth'
 
 export const MSG_SESION_EXPIRADA = 'Tu sesión expiró, vuelve a ingresar.'
@@ -53,6 +53,9 @@ let renovacionEnCurso: Promise<boolean> | null = null
 let ultimoResultadoRenovacion: 'renovada' | 'definitiva' | 'temporal' = 'temporal'
 let generacionRenovacion = 0
 let proximoIntentoMs = 0
+// Nunca renovar más seguido que esto, aunque el tiempo se vea vencido (reloj del equipo desfasado).
+const INTERVALO_MINIMO_RENOVACION_MS = 30_000
+let ultimoIntentoRenovacionMs = 0
 
 function tieneSesionMonitoreada(auth: ReturnType<typeof useAuthStore>): boolean {
   return auth.esAlumno || auth.esFuncionario
@@ -142,6 +145,7 @@ function ejecutarRenovacion(esManual: boolean): Promise<boolean> {
     ultimoResultadoRenovacion = 'temporal'
     return Promise.resolve(false)
   }
+  ultimoIntentoRenovacionMs = Date.now()
   renovacionEnCurso = realizarRenovacion(esManual).finally(() => {
     renovacionEnCurso = null
     renovando.value = false
@@ -185,10 +189,19 @@ async function realizarRenovacion(esManual: boolean): Promise<boolean> {
       }
       return false
     }
+    // Tiempos en la hora del navegador: tolera relojes desfasados respecto del servidor.
+    const locales = tiemposJwtEnRelojLocal(res)
+    const nuevoExp = locales?.expiresAt ?? res.expiresAt
+    const nuevoMax = locales?.maxExpiresAt ?? res.maxExpiresAt
     // Una renovación nunca debe extender el tiempo máximo original.
-    const maximo =
-      maxInicial != null && res.maxExpiresAt === maxInicial ? maxInicial : res.maxExpiresAt
-    auth.actualizarTiemposJwt(res.expiresAt, maximo, res.perfil, res.grupo)
+    // Con tiempos locales, el máximo se recalcula desde la duración que informa el servidor
+    // (maxExpiresAt - hora servidor), que no cambia durante la sesión.
+    const maximo = locales
+      ? nuevoMax
+      : maxInicial != null && nuevoMax === maxInicial
+        ? maxInicial
+        : nuevoMax
+    auth.actualizarTiemposJwt(nuevoExp, maximo, res.perfil, res.grupo)
     huboActividadDesdeUltimaRenovacion = false
     guardarActividad(false)
     ultimaRenovacionMs = Date.now()
@@ -235,7 +248,9 @@ function tickSesion(): void {
 
   if (remExp <= 0 || remMax <= 0) {
     // El servidor decide si la sesión terminó; un fallo temporal no la borra.
-    if (!renovando.value && Date.now() >= proximoIntentoMs) {
+    // Intervalo mínimo entre intentos: nunca renovar una vez por segundo.
+    const esperaMinimaOk = Date.now() - ultimoIntentoRenovacionMs >= INTERVALO_MINIMO_RENOVACION_MS
+    if (!renovando.value && Date.now() >= proximoIntentoMs && esperaMinimaOk) {
       void ejecutarRenovacion(false)
     }
     return

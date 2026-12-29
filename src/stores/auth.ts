@@ -12,7 +12,7 @@ import {
   registrarIntentoNoVigente,
   registrarIntentoSubdere,
 } from '@/services/accesoNoVigenteApi'
-import { logoutSesionApi, type LoginSuccess } from '@/services/auth'
+import { logoutSesionApi, tiemposJwtEnRelojLocal, type LoginSuccess } from '@/services/auth'
 import { consultarMatriculaCarteraCanalBo } from '@/services/matriculaCarteraCanalApi'
 import { supabase } from '@/services/supabaseClient'
 import { cerrarLogSesion, iniciarLogSesion } from '@/services/sessionLog'
@@ -303,8 +303,13 @@ export const useAuthStore = defineStore('auth', {
       this.perfil = perfilFromMvUsuario(this.mvUsuario)
       this.nombre_usuario = result.mvUsuario?.nombre_usuario ?? null
       this.apellido_usuario = result.mvUsuario?.apellido_usuario ?? null
-      this.jwtExpiresAt = typeof result.expiresAt === 'number' ? result.expiresAt : null
-      this.jwtMaxExpiresAt = typeof result.maxExpiresAt === 'number' ? result.maxExpiresAt : null
+      // Guardar los tiempos en la hora del navegador (no depende del reloj del servidor).
+      const tiemposLogin = tiemposJwtEnRelojLocal(result)
+      this.jwtExpiresAt =
+        tiemposLogin?.expiresAt ?? (typeof result.expiresAt === 'number' ? result.expiresAt : null)
+      this.jwtMaxExpiresAt =
+        tiemposLogin?.maxExpiresAt ??
+        (typeof result.maxExpiresAt === 'number' ? result.maxExpiresAt : null)
 
       const mvId =
         typeof result.mvUsuario?.id === 'string' && result.mvUsuario.id.length > 0

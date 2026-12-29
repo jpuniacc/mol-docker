@@ -187,6 +187,8 @@ export function etiquetaActividadLog(categoria: string, accion: string): string 
   if (c === 'tyc' && a === 'acepta') return 'Aceptó TyC'
   if (c === 'tyc' && a === 'rechaza') return 'Rechazó TyC'
   if (c === 'sesion' && a === 'inicio') return 'Inicio de sesión'
+  if (c === 'sesion' && a === 'salio_pagina') return 'Salió de la página'
+  if (c === 'sesion' && a === 'cierre') return 'Cierre de sesión'
   if ((c === 'contacto' || c === 'contacto_otp') && a === 'verificar_ok') return 'Verificó contacto'
   if (c === 'contacto' || c === 'contacto_otp') return `Contacto OTP: ${a}`
   if (c === 'apoderado' && a === 'confirma_ok') return 'Confirmó datos del apoderado'

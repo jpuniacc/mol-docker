@@ -42,7 +42,10 @@ export async function cerrarLogSesion(
   }
 }
 
-/** Cierre al cerrar pestaña/navegador vía API con keepalive (proxy inyecta API Key). */
+/**
+ * Salida de la página (cerrar pestaña/navegador o irse a otro sitio), vía API con keepalive.
+ * Solo auditoría: el servidor la registra como "salió de la página" y no cierra la sesión.
+ */
 export function cerrarLogSesionBeacon(sessionId: string): void {
   if (!sessionId) return
   const body = JSON.stringify({
@@ -61,6 +64,45 @@ export function cerrarLogSesionBeacon(sessionId: string): void {
   })
 }
 
+function sessionLogIdVigente(sessionId: string): boolean {
+  try {
+    const raw = sessionStorage.getItem('rematricula-auth-session')
+    return !!raw && (JSON.parse(raw) as { sessionLogId?: string }).sessionLogId === sessionId
+  } catch {
+    return false
+  }
+}
+
+function pedirReabrirAuditoria(sessionId: string): void {
+  void fetch('/api/auth/reabrir-auditoria', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      sessionId,
+      origin: Number(import.meta.env.VITE_AUTH_ORIGIN) || 1,
+      ambiente: Number(import.meta.env.VITE_AUTH_AMBIENTE) || 1,
+    }),
+  }).catch(() => {
+    /* La auditoría no afecta la sesión autenticada. */
+  })
+}
+
+/**
+ * Reabre la auditoría si quedó marcada por una salida de página (beacon) y la sesión sigue viva.
+ * El servidor solo reabre filas con motivo_cierre = 'beacon' del mismo usuario; nunca toca cookies.
+ */
+export function reabrirAuditoriaSiCorresponde(sessionId: string | null): void {
+  if (!sessionId || typeof window === 'undefined') return
+  if (!sessionLogIdVigente(sessionId)) return
+  pedirReabrirAuditoria(sessionId)
+  // El beacon de la página anterior puede llegar después del primer intento.
+  window.setTimeout(() => {
+    if (sessionLogIdVigente(sessionId)) pedirReabrirAuditoria(sessionId)
+  }, 1500)
+}
+
+/** Al cargar la app: solo si fue recarga o volver atrás/adelante. */
 export function restaurarAuditoriaTrasRecarga(sessionId: string | null): void {
   if (!sessionId || typeof window === 'undefined') return
   try {
@@ -69,29 +111,5 @@ export function restaurarAuditoriaTrasRecarga(sessionId: string | null): void {
   } catch {
     return
   }
-
-  const restaurar = () => {
-    try {
-      const raw = sessionStorage.getItem('rematricula-auth-session')
-      if (!raw || (JSON.parse(raw) as { sessionLogId?: string }).sessionLogId !== sessionId) return
-    } catch {
-      return
-    }
-    void fetch('/api/auth/reabrir-auditoria', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sessionId,
-        origin: Number(import.meta.env.VITE_AUTH_ORIGIN) || 1,
-        ambiente: Number(import.meta.env.VITE_AUTH_AMBIENTE) || 1,
-      }),
-    }).catch(() => {
-      /* La auditoría no afecta la sesión autenticada. */
-    })
-  }
-
-  restaurar()
-  // El beacon de la página anterior puede llegar después del primer intento.
-  window.setTimeout(restaurar, 1500)
+  reabrirAuditoriaSiCorresponde(sessionId)
 }

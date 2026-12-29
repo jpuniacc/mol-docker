@@ -171,3 +171,30 @@ export function logoutSesionApi(
 }
 
 export const renovarSesionAlumno = renovarSesion
+
+/**
+ * Convierte los tiempos absolutos del servidor a la hora del propio navegador.
+ * expiresInSeconds y (maxExpiresAt - expiresAt) son duraciones, así que no dependen
+ * de que el reloj del equipo esté sincronizado con el servidor.
+ * Devuelve null si la respuesta no trae expiresInSeconds (compatibilidad hacia atrás).
+ */
+export function tiemposJwtEnRelojLocal(res: {
+  expiresInSeconds?: number
+  expiresAt?: number
+  maxExpiresAt?: number
+}): { expiresAt: number; maxExpiresAt: number } | null {
+  const enSeg = res.expiresInSeconds
+  if (typeof enSeg !== 'number' || !Number.isFinite(enSeg) || enSeg <= 0) return null
+  const ahora = Math.floor(Date.now() / 1000)
+  const expiresAt = ahora + Math.floor(enSeg)
+  let restanteMax = Math.floor(enSeg)
+  if (
+    typeof res.expiresAt === 'number' &&
+    Number.isFinite(res.expiresAt) &&
+    typeof res.maxExpiresAt === 'number' &&
+    Number.isFinite(res.maxExpiresAt)
+  ) {
+    restanteMax = Math.max(Math.floor(enSeg), Math.floor(enSeg) + (res.maxExpiresAt - res.expiresAt))
+  }
+  return { expiresAt, maxExpiresAt: ahora + restanteMax }
+}

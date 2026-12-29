@@ -243,7 +243,10 @@ describe.each(['alumno', 'funcionario'] as const)('sesión robusta: %s', (tipo) 
 
     window.dispatchEvent(new Event('pageshow'))
     window.dispatchEvent(Object.assign(new Event('pagehide'), { persisted: true }))
-    expect(urls).toEqual([])
+    // Al volver (pageshow) se reabre la auditoria; nunca se envia un cierre ni se cierra la sesion.
+    expect(urls.every((u) => u === '/api/auth/reabrir-auditoria')).toBe(true)
+    expect(urls).not.toContain('/api/auth/cerrar-sesion')
+    urls.length = 0
 
     window.dispatchEvent(new Event('pagehide'))
     expect(urls).toEqual(['/api/auth/cerrar-sesion'])

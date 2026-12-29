@@ -1,7 +1,7 @@
 import { onMounted, onUnmounted } from 'vue'
 import { storeToRefs } from 'pinia'
 
-import { cerrarLogSesionBeacon } from '@/services/sessionLog'
+import { cerrarLogSesionBeacon, reabrirAuditoriaSiCorresponde } from '@/services/sessionLog'
 import { useAuthStore } from '@/stores/auth'
 
 const STORAGE_KEY = 'rematricula-auth-session'
@@ -23,7 +23,7 @@ type NavigationLike = {
 }
 
 /**
- * Registra el cierre de auditoría al cerrar pestaña/navegador.
+ * Registra la salida de la página (auditoría) al cerrar pestaña/navegador y la reabre al volver.
  * Nunca cierra la sesión autenticada ni borra cookies.
  */
 export function useSessionCloseBeacon() {
@@ -47,6 +47,17 @@ export function useSessionCloseBeacon() {
 
   function onPageShow() {
     recargaDetectada = false
+    reabrirSiVolvio()
+  }
+
+  // El usuario vuelve a la pestaña (cambio de pestaña, volver desde bfcache, restaurar ventana).
+  function onVisibilityChange() {
+    if (document.visibilityState === 'visible') reabrirSiVolvio()
+  }
+
+  function reabrirSiVolvio() {
+    const id = sessionLogId.value ?? sessionIdFromStorage()
+    if (id) reabrirAuditoriaSiCorresponde(id)
   }
 
   function onPageHide(event: PageTransitionEvent) {
@@ -60,6 +71,7 @@ export function useSessionCloseBeacon() {
     if (typeof window === 'undefined') return
     window.addEventListener('pagehide', onPageHide)
     window.addEventListener('pageshow', onPageShow)
+    document.addEventListener('visibilitychange', onVisibilityChange)
     navegacion()?.addEventListener('navigate', onNavigate)
   })
 
@@ -67,6 +79,7 @@ export function useSessionCloseBeacon() {
     if (typeof window === 'undefined') return
     window.removeEventListener('pagehide', onPageHide)
     window.removeEventListener('pageshow', onPageShow)
+    document.removeEventListener('visibilitychange', onVisibilityChange)
     navegacion()?.removeEventListener('navigate', onNavigate)
   })
 }
